@@ -12,6 +12,7 @@ urlpatterns = [
     path("api/owner/users/", views.OwnerUsersView.as_view()),
     path("api/owner/users/<int:user_id>/role/", views.OwnerSetRoleView.as_view()),
     path("api/owner/overview/", views.OwnerOverviewView.as_view()),
+    path("api/owner/offline-bundle/", views.OwnerOfflineBundleView.as_view()),
 
     path("api/moderator/groups/", views.ModeratorGroupsView.as_view()),
     path("api/moderator/groups/<int:group_id>/", views.ModeratorGroupView.as_view()),

@@ -56,6 +56,9 @@ INSTALLED_APPS = [
 
 SITE_ID = 1
 
+# офлайн-режим (сервер запущено на телефоні через offline/park_offline.py)
+OFFLINE_MODE = env("PARK_OFFLINE", "0") == "1"
+
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
@@ -90,7 +93,8 @@ WSGI_APPLICATION = "parkproject.wsgi.application"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+        # для офлайн-режиму (сервер на телефоні) БД можна винести в іншу теку
+        "NAME": env("DJANGO_DB_PATH") or (BASE_DIR / "db.sqlite3"),
         "OPTIONS": {"timeout": 20},
     }
 }

@@ -194,7 +194,8 @@ class MeView(APIView):
                 "can_play": m.can_play,
                 "state": state_dict(st, m.group),
             })
-        return Response({**user_brief(u), "groups": groups})
+        from django.conf import settings as _settings
+        return Response({**user_brief(u), "groups": groups, "offline": bool(getattr(_settings, "OFFLINE_MODE", False))})
 
 
 class UsersSearchView(APIView):
@@ -222,6 +223,39 @@ class OwnerAccess(APIView):
         super().initial(request, *args, **kwargs)
         if not is_owner(request.user):
             forbid("Тільки власник")
+
+
+class OwnerOfflineBundleView(OwnerAccess):
+    """Завантажити офлайн-комплект для телефона (tar.gz з застосунком, vendor і лаунчером).
+
+    Комплект: гра + усі Python-пакети (чистий Python) + скрипт, який піднімає https-сервер
+    на телефоні в Termux. Перевірка: якщо вихідні файли новіші за архів — перезбираємо.
+    """
+
+    def get(self, request):
+        import io
+        from pathlib import Path as _Path
+
+        from django.conf import settings as _settings
+        from django.core.management import call_command
+        from django.http import FileResponse
+
+        if getattr(_settings, "OFFLINE_MODE", False):
+            return Response({"error": "Офлайн-режим: комплект уже на цьому телефоні"}, status=404)
+
+        base = _Path(_settings.BASE_DIR)
+        out = base / "dist" / "park-offline.tar.gz"
+        sources = [base / "manage.py", base / "offline" / "park_offline.py",
+                   base / "parkproject" / "settings.py"]
+        for pat in ("game/*.py", "static/components/*.vue", "static/js/*.js", "static/css/*.css"):
+            sources += list(base.glob(pat))
+        newest = max((p.stat().st_mtime for p in sources if p.exists()), default=0)
+        if (not out.exists()) or out.stat().st_mtime < newest:
+            call_command("build_offline_bundle", stdout=io.StringIO())
+        resp = FileResponse(open(out, "rb"), content_type="application/gzip", as_attachment=True,
+                            filename="park-offline.tar.gz")
+        resp["Content-Length"] = str(out.stat().st_size)
+        return resp
 
 
 class OwnerUsersView(OwnerAccess):

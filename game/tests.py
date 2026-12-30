@@ -627,3 +627,28 @@ class BossFightTests(TestCase):
         self.assertEqual(self.st.sword, 0)
         self.assertEqual(self.st.shield, 1)
         self.assertIn("Зламався предмет", self.st.log)
+
+
+class OfflineBundleTests(TestCase):
+    def test_player_cannot_download_offline_bundle(self):
+        player = make_user("pl_off")
+        self.client.force_login(player)
+        r = self.client.get("/api/owner/offline-bundle/")
+        self.assertEqual(r.status_code, 403)
+
+    def test_build_offline_bundle_contains_app_vendor_launcher(self):
+        import os
+        import tarfile
+        import tempfile
+        from django.core.management import call_command
+        with tempfile.TemporaryDirectory() as td:
+            out = os.path.join(td, "bundle.tar.gz")
+            call_command("build_offline_bundle", out=out, stdout=open(os.devnull, "w"))
+            names = tarfile.open(out).getnames()
+        self.assertIn("park-offline/park_offline.py", names)
+        self.assertIn("park-offline/README.txt", names)
+        self.assertIn("park-offline/app/manage.py", names)
+        self.assertTrue(any(n.startswith("park-offline/app/game/") for n in names))
+        self.assertTrue(any(n.startswith("park-offline/vendor/django/") for n in names))
+        self.assertTrue(any(n.startswith("park-offline/vendor/allauth/") for n in names))
+        self.assertTrue(any("dist-info/METADATA" in n for n in names))
