@@ -98,6 +98,9 @@
 
     </div>
 
+    <!-- тап будь-де над слайдом згортає сканер -->
+    <div v-if="scannerOpen" class="pa-sheet-backdrop" @click="closeScanner"></div>
+
     <!-- СКАНЕР: слайд знизу -->
     <transition name="pa-sheet">
       <div v-show="scannerOpen" class="pa-sheet"
@@ -722,6 +725,16 @@ export default {
 
 /* ---------- scanner sheet (слайд знизу поверх гри) ---------- */
 .pa-scan-info { flex: none; min-height: 44px; font-size: clamp(14px, 4vw, 16px); }
+.pa-sheet-backdrop {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: var(--sheet-h);
+    z-index: 999;
+    background: transparent;
+    -webkit-tap-highlight-color: transparent;
+}
 .pa-sheet {
     position: fixed;
     left: 0;
