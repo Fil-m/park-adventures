@@ -92,59 +92,67 @@
         <div class="pa-goal" v-else-if="battleMode">Бій! Тисни на предмет, щоб атакувати дракона.</div>
         <div class="pa-goal pa-goal-soft" v-else>Усе збудовано — час перемагати дракона!</div>
 
-        <button class="pa-scan-toggle" @click="toggleScanner">
-          {{ scannerOpen ? '✕ Згорнути сканер' : '📷 Збирати ресурси' }}
-        </button>
+        <button class="pa-scan-toggle" @click="openScanner">📷 Збирати ресурси</button>
+      </div>
 
-        <div v-show="scannerOpen" class="pa-scanner">
-          <div class="pa-video" :class="{ 'is-ready': lastFound, 'is-error': cameraError }">
-            <video ref="qrVideo" playsinline autoplay muted></video>
-            <canvas ref="qrCanvas" style="display: none;"></canvas>
-            <div class="pa-frame" v-if="cameraActive && !cameraError"></div>
+    </div>
 
-            <div v-if="!cameraActive && !lastFound && !cameraError" class="pa-overlay">
-              <div class="spinner-border text-light mb-2" role="status"></div>
-              <p class="small mb-2">Ініціалізація камери…</p>
-              <button class="pa-btn pa-btn-ghost" @click="startCamera">Перезавантажити камеру</button>
-            </div>
+    <!-- SCANNER OVERLAY -->
+    <div v-if="scannerOpen" class="pa-scan-overlay">
+      <div class="pa-scan-head">
+        <span class="pa-scan-title">Сканер QR</span>
+        <button class="pa-scan-close" @click="closeScanner" aria-label="Закрити">✕</button>
+      </div>
 
-            <div v-if="cameraError" class="pa-overlay pa-overlay-error">
-              <div style="font-size: 22px; line-height: 1;">⚠️</div>
-              <div class="fw-bold mb-1">Проблема з камерою</div>
-              <div class="small mb-2">{{ cameraError }}</div>
-              <div class="d-flex gap-2">
-                <button class="pa-btn pa-btn-ghost" @click="startCamera">Спробувати знову</button>
-                <a v-if="!isSecure" :href="httpsUrl" class="pa-btn pa-btn-warn">HTTPS</a>
-              </div>
-            </div>
+      <div class="pa-scan-body">
+        <div class="pa-video" :class="{ 'is-ready': lastFound, 'is-error': cameraError }">
+          <video ref="qrVideo" playsinline autoplay muted></video>
+          <canvas ref="qrCanvas" style="display: none;"></canvas>
+          <div class="pa-frame" v-if="cameraActive && !cameraError"></div>
 
-            <div v-if="lastFound" class="pa-found">✅ {{ lastFound }}</div>
+          <div v-if="!cameraActive && !lastFound && !cameraError" class="pa-overlay">
+            <div class="spinner-border text-light mb-2" role="status"></div>
+            <p class="small mb-2">Ініціалізація камери…</p>
+            <button class="pa-btn pa-btn-ghost" @click="startCamera">Перезавантажити камеру</button>
           </div>
 
-          <div class="pa-hint">
-            <template v-if="cameraError">Камера недоступна — введи код вручну</template>
-            <template v-else-if="lastFound">Код знайдено — натисни «Отримати ресурс!»</template>
-            <template v-else>Наведи камеру на QR-код ресурсу</template>
-          </div>
-
-          <div class="pa-manual">
-            <button type="button" class="pa-linkbtn" @click="showManual = !showManual">
-              {{ showManual ? 'Сховати ручний ввід' : 'Ввести код вручну' }}
-            </button>
-            <div v-if="showManual" class="d-flex gap-2 mt-1">
-              <input class="form-control" v-model.trim="manualCode" placeholder="напр. w або wood_1" autocomplete="off"
-                     autocapitalize="characters" @keyup.enter="submitManual">
-              <button type="button" class="btn btn-primary px-3" @click="submitManual" :disabled="!manualCode || loading">Ввести</button>
+          <div v-if="cameraError" class="pa-overlay pa-overlay-error">
+            <div style="font-size: 22px; line-height: 1;">⚠️</div>
+            <div class="fw-bold mb-1">Проблема з камерою</div>
+            <div class="small mb-2">{{ cameraError }}</div>
+            <div class="d-flex gap-2">
+              <button class="pa-btn pa-btn-ghost" @click="startCamera">Спробувати знову</button>
+              <a v-if="!isSecure" :href="httpsUrl" class="pa-btn pa-btn-warn">HTTPS</a>
             </div>
           </div>
 
-          <button id="send-qrcode" class="pa-send" @click="scanQR" :disabled="loading || !lastFound">
-            <span v-if="loading" class="spinner-border spinner-border-sm me-2"></span>
-            Отримати ресурс!
+          <div v-if="lastFound" class="pa-found">✅ {{ lastFound }}</div>
+        </div>
+
+        <div class="pa-hint">
+          <template v-if="cameraError">Камера недоступна — введи код вручну</template>
+          <template v-else-if="lastFound">Код знайдено — натисни «Отримати ресурс!»</template>
+          <template v-else>Наведи камеру на QR-код ресурсу</template>
+        </div>
+
+        <div class="pa-manual">
+          <button type="button" class="pa-linkbtn" @click="showManual = !showManual">
+            {{ showManual ? 'Сховати ручний ввід' : 'Ввести код вручну' }}
           </button>
+          <div v-if="showManual" class="d-flex gap-2 mt-1">
+            <input class="form-control" v-model.trim="manualCode" placeholder="напр. w або wood_1" autocomplete="off"
+                   autocapitalize="characters" @keyup.enter="submitManual">
+            <button type="button" class="btn btn-primary px-3" @click="submitManual" :disabled="!manualCode || loading">Ввести</button>
+          </div>
         </div>
       </div>
 
+      <div class="pa-scan-foot">
+        <button id="send-qrcode" class="pa-send" @click="scanQR" :disabled="loading || !lastFound">
+          <span v-if="loading" class="spinner-border spinner-border-sm me-2"></span>
+          Отримати ресурс!
+        </button>
+      </div>
     </div>
   </div>
 </template>
@@ -316,13 +324,13 @@ export default {
                 this.loading = false;
             }
         },
-        toggleScanner() {
-            this.scannerOpen = !this.scannerOpen;
-            if (this.scannerOpen) {
-                this.startCamera();
-            } else {
-                this.stopCamera();
-            }
+        openScanner() {
+            this.scannerOpen = true;
+            this.$nextTick(() => this.startCamera());
+        },
+        closeScanner() {
+            this.stopCamera();
+            this.scannerOpen = false;
         },
         stopCamera() {
             if (this.scanInterval) { clearInterval(this.scanInterval); this.scanInterval = null; }
@@ -490,6 +498,7 @@ export default {
 .icon-flash { background-image: url(/static/images/flash.png); }
 
 /* ---------- top resources ---------- */
+.pa-top, .pa-vitals, .pa-bottom { flex: none; }
 .pa-top {
     display: flex;
     align-items: flex-start;
@@ -566,32 +575,46 @@ export default {
 /* ---------- field ---------- */
 .pa-field {
     position: relative;
-    flex: 1;
-    min-height: 130px;
+    flex: 1 1 auto;
+    min-height: 96px;
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     justify-content: center;
+    padding-bottom: 2px;
 }
 .pa-build {
-    width: min(58vw, 260px);
+    position: relative;
+    flex: none;
+    width: min(44vw, 210px);
     aspect-ratio: 1 / 1;
     padding: 0;
     background: none;
     border: none;
-    filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.55));
     -webkit-tap-highlight-color: transparent;
+}
+.pa-build::before {
+    content: '';
+    position: absolute;
+    left: 8%;
+    right: 8%;
+    bottom: -3%;
+    height: 12%;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0) 70%);
 }
 .pa-build:active { transform: scale(0.95); }
 .pa-build-img {
-    animation: pa-float 2.2s ease-in-out infinite alternate;
+    position: relative;
+    filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45));
+    animation: pa-pulse 1.8s ease-in-out infinite alternate;
 }
 .pa-field.has-arsenal .pa-build {
-    width: min(46vw, 200px);
-    margin-right: 18vw;
+    width: min(38vw, 180px);
+    margin-right: 22vw;
 }
-@keyframes pa-float {
-    from { transform: translateY(3px); }
-    to { transform: translateY(-5px); }
+@keyframes pa-pulse {
+    from { transform: scale(1); }
+    to { transform: scale(1.035); }
 }
 
 .pa-arsenal {
@@ -680,17 +703,51 @@ export default {
 }
 .pa-scan-toggle:active { transform: scale(0.97); }
 
-.pa-scanner {
+.pa-scan-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
+    padding: max(10px, env(safe-area-inset-top)) 14px max(10px, env(safe-area-inset-bottom));
+    background: #070b12;
+    overflow: hidden;
 }
+.pa-scan-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.pa-scan-title { font-weight: 800; font-size: 16px; }
+.pa-scan-close {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    color: #fff;
+    font-size: 20px;
+    line-height: 1;
+    display: grid;
+    place-items: center;
+    -webkit-tap-highlight-color: transparent;
+}
+.pa-scan-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.pa-scan-foot { flex: none; }
 .pa-video {
     position: relative;
+    flex: 1 1 auto;
+    min-height: 110px;
     width: 100%;
-    aspect-ratio: 4 / 3;
-    max-height: 36vh;
-    max-height: 36dvh;
     overflow: hidden;
     border-radius: 16px;
     background: #000;
@@ -700,8 +757,9 @@ export default {
 .pa-video video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .pa-video.is-ready { border-color: var(--green); box-shadow: 0 0 15px rgba(76, 165, 40, 0.45); }
 .pa-video.is-error {
-    aspect-ratio: 16 / 6;
-    max-height: 22dvh;
+    flex: 0 0 auto;
+    height: 132px;
+    min-height: 0;
     border-color: rgba(255, 98, 98, 0.7);
     box-shadow: none;
     background: #140a0a;
@@ -791,5 +849,13 @@ export default {
 
 @media (min-width: 760px) {
     .pa-shell { max-width: 640px; }
+}
+@media (max-height: 640px) {
+    .pa-res-item { width: clamp(44px, 12vw, 62px); }
+    .pa-vital { width: clamp(46px, 13vw, 70px); }
+    .pa-goal { font-size: 12px; }
+    .pa-log { min-height: 36px; padding: 6px 10px; }
+    .pa-scan-toggle { min-height: 40px; }
+    .pa-field { min-height: 70px; }
 }
 </style>
