@@ -227,3 +227,26 @@ class InviteTests(TestCase):
         self.client.force_login(u)
         self.assertEqual(self.client.post("/api/groups/join/", {"code": old_code}, content_type="application/json").status_code, 404)
         self.assertEqual(self.client.post("/api/groups/join/", {"code": new_code}, content_type="application/json").status_code, 200)
+
+
+class SelfPlayerTests(TestCase):
+    def setUp(self):
+        self.mod = make_user("mod_self", role=Profile.ROLE_MODERATOR)
+        self.g = GameGroup.objects.create(name="Сам граю", moderator=self.mod)
+
+    def test_moderator_can_add_self_as_player(self):
+        self.client.force_login(self.mod)
+        r = self.client.post(f"/api/moderator/groups/{self.g.id}/members/",
+                             {"user_id": self.mod.id}, content_type="application/json")
+        self.assertIn(r.status_code, (200, 201))
+        m = Membership.objects.get(group=self.g, user=self.mod)
+        self.assertTrue(m.can_play)
+        self.assertEqual(self.client.get(f"/api/groups/{self.g.id}/status/").status_code, 200)
+        self.assertTrue(any(g["id"] == self.g.id for g in self.client.get("/api/me/").json()["groups"]))
+
+    def test_moderator_can_join_own_group_by_code(self):
+        self.client.force_login(self.mod)
+        r = self.client.post("/api/groups/join/", {"code": self.g.join_code}, content_type="application/json")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.json()["joined"])
+        self.assertTrue(Membership.objects.filter(group=self.g, user=self.mod, can_play=True).exists())

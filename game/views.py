@@ -334,8 +334,6 @@ class ModeratorGroupMembersView(ModeratorAccess):
         if not user:
             return server_error("Користувача не знайдено. Нехай він спершу зареєструється на сайті.",
                                 status.HTTP_404_NOT_FOUND)
-        if user == g.moderator:
-            return server_error("Модератор не може додати сам себе як гравця")
         m, created = Membership.objects.get_or_create(group=g, user=user, defaults={"can_play": True})
         if created:
             engine.get_state(m)
@@ -404,10 +402,6 @@ class GroupJoinView(APIView):
         g = GameGroup.objects.filter(join_code__iexact=code).first()
         if not g:
             return server_error("Код не знайдено або він застарів", status.HTTP_404_NOT_FOUND)
-        if g.moderator_id == request.user.id:
-            return Response({"joined": False, "already_moderator": True,
-                             "group_id": g.id, "group_name": g.name,
-                             "message": "Це твоя власна група"})
         m, created = Membership.objects.get_or_create(group=g, user=request.user, defaults={"can_play": True})
         if created:
             engine.get_state(m)
