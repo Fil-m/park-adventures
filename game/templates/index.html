@@ -1,0 +1,82 @@
+{% verbatim %}
+<!DOCTYPE html>
+<html lang="uk" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Паркові пригоди</title>
+  <link rel="stylesheet" href="/static/libs/tabler/tabler.min.css">
+  <link rel="stylesheet" href="/static/libs/tabler/tabler-icons.min.css">
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<div id="app">
+  <div v-if="loading" class="text-center p-5 text-secondary">Завантаження…</div>
+
+  <!-- ЛОГІН -->
+  <div v-else-if="!me" class="login-wrap">
+    <div class="login-card card">
+      <div class="card-body p-4 text-center">
+        <div class="fs-1">🐉</div>
+        <h1 class="mt-2 mb-1">Паркові пригоди</h1>
+        <p class="text-secondary mb-4">Сімейна гра в парку: шукай QR-коди, збирай ресурси, перемагай дракона.</p>
+
+        <div class="d-grid gap-2">
+          <a class="btn btn-lg btn-light" :class="{ disabled: !providers.google || !providers.google.configured }"
+             :href="providers.google ? providers.google.url : '#'">
+            <span class="me-2">G</span> Увійти через Google
+          </a>
+          <a class="btn btn-lg btn-primary" :class="{ disabled: !providers.facebook || !providers.facebook.configured }"
+             :href="providers.facebook ? providers.facebook.url : '#'">
+            <span class="me-2">f</span> Увійти через Facebook
+          </a>
+          <a class="btn btn-lg btn-info" :class="{ disabled: !providers.telegram || !providers.telegram.configured }"
+             :href="providers.telegram ? providers.telegram.url : '#'">
+            <span class="me-2">✈</span> Увійти через Telegram
+          </a>
+        </div>
+
+        <div v-if="notConfigured.length" class="alert alert-warning mt-3 mb-0 small text-start">
+          Ще не налаштовано: {{ notConfigured.join(', ') }}.
+          Додай ключі у <code>.env</code> (див. README) — і кнопка запрацює.
+        </div>
+        <div class="text-secondary small mt-3">Немає акаунта? Обери будь-який спосіб — він створиться автоматично.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ЗАЛОГІНЕНО -->
+  <template v-else>
+    <header class="app-header">
+      <div class="container d-flex flex-wrap align-items-center gap-2 py-2">
+        <span class="fw-bold fs-3">🐉 Паркові пригоди</span>
+        <span class="badge bg-secondary">{{ roleLabel(me.role) }}</span>
+        <span class="ms-auto text-secondary small d-none d-md-inline">{{ me.name || me.username }}</span>
+        <button class="btn btn-sm btn-outline-secondary" @click="logout">Вийти</button>
+      </div>
+      <div class="container pb-2 d-flex gap-2 flex-wrap" v-if="view">
+        <template v-if="me.role === 'owner'">
+          <button class="btn btn-sm" :class="view === 'owner' ? 'btn-primary' : 'btn-outline-secondary'" @click="setView('owner')">Власник</button>
+          <button class="btn btn-sm" :class="view === 'moderator' ? 'btn-primary' : 'btn-outline-secondary'" @click="setView('moderator')">Мої групи</button>
+          <button class="btn btn-sm" :class="view === 'player' ? 'btn-primary' : 'btn-outline-secondary'" @click="setView('player')">Гра</button>
+        </template>
+        <template v-else-if="me.role === 'moderator'">
+          <button class="btn btn-sm" :class="view === 'moderator' ? 'btn-primary' : 'btn-outline-secondary'" @click="setView('moderator')">Мої групи</button>
+          <button class="btn btn-sm" :class="view === 'player' ? 'btn-primary' : 'btn-outline-secondary'" @click="setView('player')">Гра</button>
+        </template>
+      </div>
+    </header>
+
+    <main class="container py-3">
+      <owner-panel v-if="view === 'owner'" :me="me" @reload="loadMe"></owner-panel>
+      <moderator-panel v-else-if="view === 'moderator'" :me="me"></moderator-panel>
+      <player-home v-else-if="view === 'player'" :me="me" @changed="loadMe"></player-home>
+    </main>
+  </template>
+</div>
+<script src="/static/libs/vue.global.js"></script>
+<script src="/static/libs/vue3-sfc-loader.js"></script>
+<script src="/static/js/app.js"></script>
+</body>
+</html>
+{% endverbatim %}

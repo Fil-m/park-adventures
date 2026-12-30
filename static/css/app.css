@@ -1,0 +1,30 @@
+/* Базові стилі сайту «Паркові пригоди» */
+body { background: #0f1115; }
+
+.login-wrap {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(1200px 600px at 50% -10%, #1c2a1f 0%, #0f1115 60%);
+}
+.login-card { max-width: 420px; width: 100%; }
+.login-card a.btn.disabled { pointer-events: none; opacity: .45; }
+
+.app-header {
+  border-bottom: 1px solid var(--tblr-border-color, #2a2e37);
+  background: #141821;
+  position: sticky; top: 0; z-index: 50;
+}
+
+.num-input { max-width: 92px; }
+.table-sm td, .table-sm th { vertical-align: middle; }
+.badge-soft { background: rgba(255,255,255,.08); }
+
+.panel-card { border: 1px solid var(--tblr-border-color, #2a2e37); }
+.settings-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 16px; }
+.settings-grid label { font-size: .8rem; color: var(--tblr-secondary, #8a94a6); display: block; }
+
+.board-table { font-size: .875rem; }
+.text-me { color: #7cc4ff; font-weight: 600; }
