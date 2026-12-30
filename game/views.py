@@ -74,6 +74,8 @@ def state_dict(state, group):
         "elixir": state.elixir, "flash": state.flash,
         "sword_clicks": state.sword_clicks,
         "log": state.log,
+        "prices": group.settings.get("prices", {}),
+        "requirements": group.settings.get("requirements", {}),
         "updated_at": state.updated_at.isoformat() if state.updated_at else None,
     }
 
