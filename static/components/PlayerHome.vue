@@ -1,5 +1,15 @@
 <template>
   <div>
+    <div class="card panel-card mb-3">
+      <div class="card-body d-flex flex-wrap gap-2 align-items-center">
+        <span class="text-secondary small">Код запрошення:</span>
+        <input class="form-control form-control-sm" style="max-width: 180px" v-model.trim="joinCode" placeholder="напр. ABC234" @keyup.enter="joinByCode">
+        <button class="btn btn-sm btn-primary" :disabled="busy || !joinCode" @click="joinByCode">Приєднатися</button>
+        <span class="text-danger small" v-if="joinError">{{ joinError }}</span>
+        <span class="text-success small" v-if="joinOk">{{ joinOk }}</span>
+      </div>
+    </div>
+
     <div v-if="!me.groups.length" class="alert alert-info">
       Ти ще не в жодній групі. Модератор має додати тебе до своєї гри — дай йому email, з яким ти зареєструвався.
     </div>
@@ -71,9 +81,32 @@ export default {
   props: ['me'],
   emits: ['changed'],
   data() {
-    return { activeGroupId: null, activeGroupName: '', board: [], timer: null };
+    return { activeGroupId: null, activeGroupName: '', board: [], timer: null,
+             joinCode: '', joinError: '', joinOk: '', busy: false };
   },
   methods: {
+    async joinByCode() {
+      this.joinError = ''; this.joinOk = '';
+      if (!this.joinCode) return;
+      this.busy = true;
+      try {
+        const csrf = (document.cookie.match(/csrftoken=([^;]+)/) || [])[1] || '';
+        const res = await fetch('/api/groups/join/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+          body: JSON.stringify({ code: this.joinCode }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { this.joinError = data.error || ('Помилка ' + res.status); return; }
+        this.joinOk = data.message || ('Ти в групі «' + data.group_name + '»!');
+        this.joinCode = '';
+        this.$emit('changed');
+      } catch (e) {
+        this.joinError = 'Помилка мережі';
+      } finally {
+        this.busy = false;
+      }
+    },
     openGroup(g) {
       this.activeGroupId = g.id;
       this.activeGroupName = g.name;

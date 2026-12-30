@@ -52,6 +52,9 @@
           </div>
         </form>
         <div class="text-secondary small mt-3">Реєстрація через email створює акаунт одразу. Пароль — мінімум 8 символів.</div>
+        <div v-if="pendingJoin" class="alert alert-info mt-3 mb-0 small text-start">
+          Тебе запрошено до групи (код <b>{{ pendingJoin }}</b>). Увійди або зареєструйся — і одразу потрапиш у неї.
+        </div>
       </div>
     </div>
   </div>
@@ -78,6 +81,13 @@
       </div>
     </header>
 
+    <div class="container pt-2" v-if="joinInfo || joinError">
+      <div class="alert d-flex align-items-center" :class="joinError ? 'alert-danger' : 'alert-success'">
+        <span class="me-auto">{{ joinError || joinInfo }}</span>
+        <button class="btn-close" @click="joinInfo = ''; joinError = ''"></button>
+      </div>
+    </div>
+
     <main class="container py-3">
       <owner-panel v-if="view === 'owner'" :me="me" @reload="loadMe"></owner-panel>
       <moderator-panel v-else-if="view === 'moderator'" :me="me"></moderator-panel>
@@ -85,6 +95,7 @@
     </main>
   </template>
 </div>
+<script src="/static/libs/qrcode.min.js"></script>
 <script src="/static/libs/vue.global.js"></script>
 <script src="/static/libs/vue3-sfc-loader.js"></script>
 <script src="/static/js/app.js"></script>

@@ -41,6 +41,34 @@
         <button class="btn btn-sm ms-2" :class="tab === 'settings' ? 'btn-primary' : 'btn-outline-secondary'" @click="tab = 'settings'">Налаштування гри</button>
       </div>
 
+      <!-- ЗАПРОШЕННЯ -->
+      <div class="card panel-card mb-3">
+        <div class="card-body">
+          <div class="d-flex flex-wrap align-items-center gap-3">
+            <div>
+              <div class="text-secondary small">Код запрошення</div>
+              <div class="fs-2 fw-bold font-monospace">{{ selected.join_code }}</div>
+            </div>
+            <div class="flex-grow-1" style="min-width: 240px">
+              <div class="text-secondary small mb-1">Посилання для учасників</div>
+              <input class="form-control form-control-sm font-monospace" readonly :value="inviteLink" @focus="$event.target.select()">
+            </div>
+          </div>
+          <div class="d-flex flex-wrap gap-2 mt-2 align-items-center">
+            <button class="btn btn-sm btn-primary" @click="copyInvite">📋 Копіювати посилання</button>
+            <button class="btn btn-sm btn-outline-primary" v-if="canShare" @click="shareInvite">📤 Надіслати</button>
+            <button class="btn btn-sm btn-outline-secondary" @click="toggleQr">{{ showQr ? 'Сховати QR' : 'Показати QR' }}</button>
+            <button class="btn btn-sm btn-outline-warning" @click="rotateInvite">🔄 Оновити код</button>
+            <span class="text-success small" v-if="copyMsg">{{ copyMsg }}</span>
+          </div>
+          <div v-if="showQr" class="text-center mt-3">
+            <div ref="qrbox" class="d-inline-block bg-white p-2 rounded"></div>
+            <div class="text-secondary small mt-1">Наведи камеру телефона — відкриється сайт із запрошенням. Або продиктуй код.</div>
+          </div>
+          <div class="text-secondary small mt-2">Хто відкриє посилання або введе код на сайті — одразу потрапляє в групу з доступом до гри.</div>
+        </div>
+      </div>
+
       <!-- ГРАВЦІ -->
       <template v-if="tab === 'players'">
         <div class="card panel-card mb-3">
@@ -203,6 +231,7 @@ export default {
       groups: [], selected: null, tab: 'players', busy: false, error: '',
       newName: '', searchQ: '', searchResults: [], searchDone: false,
       draft: null, saveMsg: '', timer: null,
+      showQr: false, copyMsg: '', canShare: false,
       actionList: ['castle', 'forge', 'magic', 'shield', 'magic_shield', 'sword', 'magic_sword', 'elixir', 'flash'],
       buildingList: ['castle', 'forge', 'magic'],
       battleKeys: ['player_hp', 'dragon_hp', 'sword_damage', 'magic_sword_damage', 'flash_damage', 'flash_self_damage',
@@ -221,6 +250,11 @@ export default {
       },
       roles: { owner: 'Власник', moderator: 'Модератор', player: 'Гравець' },
     };
+  },
+  computed: {
+    inviteLink() {
+      return this.selected ? (window.location.origin + '/?join=' + this.selected.join_code) : '';
+    },
   },
   methods: {
     clone(o) { return JSON.parse(JSON.stringify(o)); },
@@ -261,6 +295,7 @@ export default {
       this.tab = 'players';
       this.saveMsg = '';
       this.searchQ = ''; this.searchResults = []; this.searchDone = false;
+      this.showQr = false;
       this.startTimer();
     },
     async openGroup(id) {
@@ -286,6 +321,42 @@ export default {
       this.timer = setInterval(() => { if (this.tab === 'players') this.refresh(); }, 5000);
     },
     stopTimer() { if (this.timer) { clearInterval(this.timer); this.timer = null; } },
+    async copyText(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        this.copyMsg = 'Скопійовано ✓';
+      } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = text; document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); this.copyMsg = 'Скопійовано ✓'; } catch (e2) { this.copyMsg = 'Не вдалося скопіювати'; }
+        document.body.removeChild(ta);
+      }
+      setTimeout(() => { this.copyMsg = ''; }, 2500);
+    },
+    copyInvite() { this.copyText(this.inviteLink); },
+    shareInvite() {
+      if (!navigator.share) { this.copyInvite(); return; }
+      navigator.share({ title: 'Паркові пригоди', text: 'Запрошую в гру «Паркові пригоди»! Код: ' + this.selected.join_code, url: this.inviteLink }).catch(() => {});
+    },
+    renderQr() {
+      this.$nextTick(() => {
+        const el = this.$refs.qrbox;
+        if (!el || !window.QRCode) return;
+        el.innerHTML = '';
+        new window.QRCode(el, { text: this.inviteLink, width: 230, height: 230, correctLevel: window.QRCode.CorrectLevel.M });
+      });
+    },
+    toggleQr() {
+      this.showQr = !this.showQr;
+      if (this.showQr) this.renderQr();
+    },
+    async rotateInvite() {
+      if (!confirm('Оновити код запрошення? Старе посилання перестане діяти.')) return;
+      try {
+        this.selected = await this.api(`/api/moderator/groups/${this.selected.id}/invite/rotate/`, { method: 'POST', headers: this.headers() });
+        if (this.showQr) this.renderQr();
+      } catch (e) { this.error = e.message; }
+    },
     isMember(uid) { return this.selected && this.selected.members.some(m => m.user.id === uid); },
     async searchUsers() {
       this.searchDone = false;
@@ -370,7 +441,7 @@ export default {
       } catch (e) { this.error = e.message; } finally { this.busy = false; }
     },
   },
-  mounted() { this.loadGroups(); },
+  mounted() { this.canShare = !!(navigator.share); this.loadGroups(); },
   beforeUnmount() { this.stopTimer(); },
 };
 </script>

@@ -188,3 +188,42 @@ class EmailAuthTests(TestCase):
                              content_type="application/json")
         self.assertEqual(r.status_code, 201)
         self.assertEqual(r.json()["role"], "owner")
+
+
+class InviteTests(TestCase):
+    def setUp(self):
+        self.mod = make_user("mod_inv", role=Profile.ROLE_MODERATOR)
+        self.g = GameGroup.objects.create(name="Запрошення", moderator=self.mod)
+
+    def test_group_has_code_and_link_data(self):
+        self.assertTrue(self.g.join_code)
+        self.client.force_login(self.mod)
+        r = self.client.get(f"/api/moderator/groups/{self.g.id}/")
+        self.assertEqual(r.json()["join_code"], self.g.join_code)
+
+    def test_join_by_code_lowercase(self):
+        u = make_user("stranger")
+        self.client.force_login(u)
+        r = self.client.post("/api/groups/join/", {"code": self.g.join_code.lower()}, content_type="application/json")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.json()["joined"])
+        m = Membership.objects.get(group=self.g, user=u)
+        self.assertTrue(m.can_play)
+
+    def test_join_invalid_code(self):
+        u = make_user("stranger2")
+        self.client.force_login(u)
+        r = self.client.post("/api/groups/join/", {"code": "NOPE99"}, content_type="application/json")
+        self.assertEqual(r.status_code, 404)
+
+    def test_rotate_invalidates_old(self):
+        old_code = self.g.join_code
+        self.client.force_login(self.mod)
+        r = self.client.post(f"/api/moderator/groups/{self.g.id}/invite/rotate/")
+        self.assertEqual(r.status_code, 200)
+        new_code = r.json()["join_code"]
+        self.assertNotEqual(old_code, new_code)
+        u = make_user("stranger3")
+        self.client.force_login(u)
+        self.assertEqual(self.client.post("/api/groups/join/", {"code": old_code}, content_type="application/json").status_code, 404)
+        self.assertEqual(self.client.post("/api/groups/join/", {"code": new_code}, content_type="application/json").status_code, 200)

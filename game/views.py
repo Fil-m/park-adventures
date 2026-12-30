@@ -17,7 +17,7 @@ from rest_framework.views import APIView
 
 from . import engine
 from .models import (
-    GameGroup, Membership, Profile,
+    GameGroup, Membership, Profile, new_join_code,
 )
 
 
@@ -93,6 +93,7 @@ def group_detail(group):
         "moderator": user_brief(group.moderator),
         "created_at": group.created_at.isoformat(),
         "settings": group.settings,
+        "join_code": group.join_code,
         "members": members,
     }
 
@@ -390,6 +391,48 @@ class ModeratorNewRoundView(ModeratorAccess):
 
 
 # ------------------------------------------------------------------ player
+
+class GroupJoinView(APIView):
+    """Приєднання до групи за кодом запрошення (з посилання або показаного коду)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        code = (request.data.get("code") or "").strip().upper()
+        if not code:
+            return server_error("Вкажи код запрошення")
+        g = GameGroup.objects.filter(join_code__iexact=code).first()
+        if not g:
+            return server_error("Код не знайдено або він застарів", status.HTTP_404_NOT_FOUND)
+        if g.moderator_id == request.user.id:
+            return Response({"joined": False, "already_moderator": True,
+                             "group_id": g.id, "group_name": g.name,
+                             "message": "Це твоя власна група"})
+        m, created = Membership.objects.get_or_create(group=g, user=request.user, defaults={"can_play": True})
+        if created:
+            engine.get_state(m)
+        elif not m.can_play:
+            m.can_play = True
+            m.save(update_fields=["can_play"])
+        return Response({
+            "joined": True, "created": created,
+            "group_id": g.id, "group_name": g.name,
+            "moderator": display_name(g.moderator),
+        })
+
+
+class ModeratorGroupInviteRotateView(ModeratorAccess):
+    """Оновити код запрошення (старе посилання перестане діяти)."""
+
+    def post(self, request, group_id):
+        g = moderator_group_or_404(request.user, group_id)
+        code = new_join_code()
+        while GameGroup.objects.filter(join_code=code).exists():
+            code = new_join_code()
+        g.join_code = code
+        g.save(update_fields=["join_code"])
+        return Response(group_detail(g))
+
 
 class PlayerGroupAccess(APIView):
     permission_classes = [IsAuthenticated]
