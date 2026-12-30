@@ -1,5 +1,5 @@
 <template>
-  <div class="park-adventures-wrapper" :class="[backgroundClass, { 'pa-sheet-open': scannerOpen }]">
+  <div class="park-adventures-wrapper" :class="backgroundClass">
     <div class="pa-shell">
 
       <!-- TOP: resources -->
@@ -20,7 +20,7 @@
         </div>
         <button class="pa-mode" :class="{ 'is-on': battleMode }" :aria-pressed="battleMode"
                 :aria-label="battleMode ? 'Перемкнути на будівництво' : 'Перемкнути на бій'"
-                @click="battleMode = !battleMode">
+                @click="toggleBattle">
           {{ battleMode ? '🛠 Будівництво' : '⚔ Бій' }}
         </button>
       </div>
@@ -81,7 +81,7 @@
       </div>
 
       <!-- BOTTOM: info, goal, scanner -->
-      <div class="pa-bottom" v-show="!scannerOpen">
+      <div class="pa-bottom">
         <div class="pa-log">{{ player.log || 'Ласкаво просимо в парк! 🐉' }}</div>
 
         <div class="pa-goal" v-if="goal">
@@ -93,14 +93,14 @@
         <div class="pa-goal" v-else-if="battleMode">Бій! Тисни на предмет, щоб атакувати дракона.</div>
         <div class="pa-goal pa-goal-soft" v-else>Усе збудовано — час перемагати дракона!</div>
 
-        <button class="pa-scan-toggle" @click="openScanner">📷 Збирати ресурси</button>
+        <button v-if="!battleMode" class="pa-scan-toggle" @click="openScanner">📷 Збирати ресурси</button>
       </div>
 
     </div>
 
     <!-- СКАНЕР: слайд знизу -->
     <transition name="pa-sheet">
-      <div v-if="scannerOpen" class="pa-sheet"
+      <div v-show="scannerOpen" class="pa-sheet"
            @touchstart.passive="sheetTouchStart" @touchend.passive="sheetTouchEnd">
         <button type="button" class="pa-sheet-handle" @click="closeScanner" aria-label="Згорнути сканер">
           <span></span>
@@ -164,6 +164,7 @@ export default {
             loading: false,
             isScanning: false,
             scanInterval: null,
+            stream: null,
             cameraSupported: true,
             cameraActive: false,
             cameraError: '',
@@ -315,13 +316,37 @@ export default {
             if (y - this._touchY > 70) this.closeScanner();
             this._touchY = null;
         },
+        toggleBattle() {
+            this.battleMode = !this.battleMode;
+            if (this.battleMode) this.closeScanner();
+        },
         openScanner() {
+            if (this.battleMode) return;
             this.scannerOpen = true;
-            this.$nextTick(() => this.startCamera());
+            this.$nextTick(() => {
+                if (this.stream && this.stream.active) this.attachStream();
+                else this.startCamera();
+            });
         },
         closeScanner() {
-            this.stopCamera();
             this.scannerOpen = false;
+            if (this.scanInterval) { clearInterval(this.scanInterval); this.scanInterval = null; }
+            const video = this.$refs.qrVideo;
+            if (video) { try { video.pause(); } catch (e) {} }
+            this.isScanning = false;
+            this.lastFound = '';
+            this.cameraError = '';
+        },
+        attachStream() {
+            const video = this.$refs.qrVideo;
+            if (!video || !this.stream) return;
+            if (video.srcObject !== this.stream) video.srcObject = this.stream;
+            video.setAttribute("playsinline", true);
+            const p = video.play();
+            if (p && p.catch) p.catch(() => {});
+            this.cameraActive = true;
+            if (this.scanInterval) clearInterval(this.scanInterval);
+            this.scanInterval = setInterval(this.processVideoFrame, 500);
         },
         stopCamera() {
             if (this.scanInterval) { clearInterval(this.scanInterval); this.scanInterval = null; }
@@ -329,6 +354,10 @@ export default {
             if (video && video.srcObject) {
                 video.srcObject.getTracks().forEach(track => track.stop());
                 video.srcObject = null;
+            }
+            if (this.stream) {
+                try { this.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+                this.stream = null;
             }
             this.cameraActive = false;
             this.isScanning = false;
@@ -350,17 +379,14 @@ export default {
                 return;
             }
 
+            if (this.stream && this.stream.active) {
+                this.attachStream();
+                return;
+            }
             navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
                 .then(stream => {
-                    const video = this.$refs.qrVideo;
-                    if (video) {
-                        video.srcObject = stream;
-                        video.setAttribute("playsinline", true);
-                        video.play();
-                        this.cameraActive = true;
-                        if (this.scanInterval) clearInterval(this.scanInterval);
-                        this.scanInterval = setInterval(this.processVideoFrame, 500);
-                    }
+                    this.stream = stream;
+                    this.attachStream();
                 })
                 .catch(err => {
                     console.error("Camera error:", err);
@@ -416,7 +442,7 @@ export default {
 .park-adventures-wrapper {
     --pad-x: clamp(10px, 3vw, 18px);
     --green: #4ca528;
-    --sheet-h: clamp(300px, 46dvh, 64dvh);
+    --sheet-h: clamp(330px, 60dvh, 70dvh);
     position: relative;
     width: 100%;
     min-height: 100vh;
@@ -426,7 +452,6 @@ export default {
     color: #fff;
     font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
     background: #0c1220 url(/static/images/background.png) center/cover no-repeat;
-    transition: background-size 0.28s ease;
     overflow-x: hidden;
 }
 
@@ -695,17 +720,8 @@ export default {
 .pa-scan-toggle:active { transform: scale(0.97); }
 .pa-sheet .pa-send { flex: none; }
 
-/* ---------- scanner sheet (слайд знизу) ---------- */
-.pa-scan-info { flex: none; min-height: 44px; }
-.pa-shell { transition: padding-bottom 0.28s ease; }
-.park-adventures-wrapper.pa-sheet-open .pa-shell {
-    padding-bottom: calc(var(--sheet-h) + 10px);
-}
-/* коли сканер відкритий — сцена ближче, щоб будівля лишалась на траві */
-.park-adventures-wrapper.pa-sheet-open {
-    background-size: auto 150%;
-    background-position: center bottom;
-}
+/* ---------- scanner sheet (слайд знизу поверх гри) ---------- */
+.pa-scan-info { flex: none; min-height: 44px; font-size: clamp(14px, 4vw, 16px); }
 .pa-sheet {
     position: fixed;
     left: 0;
