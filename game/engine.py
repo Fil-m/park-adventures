@@ -8,7 +8,7 @@ import random
 from django.utils import timezone
 
 from .models import (
-    ITEMS, BUILDINGS, RESOURCES, PlayerState, ScanCooldown, default_settings,
+    ITEMS, BUILDINGS, RESOURCES, GameEvent, PlayerState, ScanCooldown, default_settings,
 )
 
 
@@ -214,6 +214,7 @@ def process_action(state, settings, action, battle_mode=False):
     for res, amount in cost.items():
         setattr(state, res, getattr(state, res) - amount)
     setattr(state, action, getattr(state, action) + 1)
+    _ev(state, "build" if action in BUILDINGS else "craft", action, 1)
     _add_log(state, f"Куплено: {_an(action)}!")
     
     state.save()
@@ -244,9 +245,11 @@ def _dragon_turn(state, b):
         shield_name = ""
 
     if _chance(block_p):
+        _ev(state, "block", "magic_shield" if state.magic_shield > 0 else "shield", 0)
         _add_log(state, f"Дракон б'є — {shield_name} витримав удар!")
         return
     if _chance(b["dodge_chance"]):
+        _ev(state, "dodge", "", 0)
         _add_log(state, "Дракон б'є — ти ухилився!")
         return
 
@@ -255,7 +258,17 @@ def _dragon_turn(state, b):
     if crit:
         dmg *= b["crit_multiplier"]
     state.life = max(0, state.life - dmg)
+    _ev(state, "taken", "dragon", dmg)
     _add_log(state, f"Дракон б'є: −{dmg}" + (" (КРИТ!)" if crit else "") + ".")
+
+
+def _ev(state, kind, detail="", value=0):
+    """Записати подію для статистики/нагород (не валить дію, якщо запис не вдався)."""
+    try:
+        GameEvent.objects.create(group_id=state.membership.group_id, user_id=state.membership.user_id,
+                                 kind=kind, detail=str(detail)[:64], value=int(value or 0))
+    except Exception:
+        pass
 
 
 def _battle(state, settings, action):
@@ -272,6 +285,7 @@ def _battle(state, settings, action):
         recoil = b["flash_self_damage"]
         state.life = max(0, state.life - recoil)
         state.flash -= 1
+        _ev(state, "hit", "flash", dmg)
         _add_log(state, f"Спалах: −{dmg} дракону, віддача −{recoil} тобі.")
     elif action == "elixir":
         if state.elixir <= 0:
@@ -285,6 +299,7 @@ def _battle(state, settings, action):
         healed = min(b["elixir_heal"], b["player_hp"] - state.life)
         state.life += healed
         state.elixir -= 1
+        _ev(state, "elixir", "elixir", healed)
         _add_log(state, f"Випив еліксир: +{healed} життя.")
     elif action in ("sword", "magic_sword"):
         have = getattr(state, action)
@@ -303,6 +318,9 @@ def _battle(state, settings, action):
             dmg *= b["crit_multiplier"]
         state.dragon_life = max(0, state.dragon_life - dmg)
         state.sword_clicks += 1
+        _ev(state, "hit", action, dmg)
+        if crit:
+            _ev(state, "crit", action, dmg)
         _add_log(state, f"Удар: {_an(action)} — −{dmg}" + (" КРИТ!" if crit else "") + ".")
         if state.sword_clicks >= b["sword_clicks_limit"]:
             setattr(state, action, have - 1)
@@ -320,6 +338,7 @@ def _battle(state, settings, action):
         return state
 
     if state.dragon_life <= 0:
+        _ev(state, "win", "", 0)
         reset_state(state, settings, "Перемога! Дракона переможено! 🎉")
         state.save()
         return state
@@ -329,6 +348,7 @@ def _battle(state, settings, action):
         _dragon_turn(state, b)
 
     if state.life <= 0:
+        _ev(state, "lose", "", 0)
         reset_state(state, settings, "Поразка… Спробуй ще!")
     state.save()
     return state
@@ -362,6 +382,7 @@ def process_qr(group, membership, code):
     else:
         ScanCooldown.objects.create(group=group, code=code, last_at=now)
     setattr(state, resource, getattr(state, resource) + amount)
+    GameEvent.objects.create(group=group, user=membership.user, kind="scan", detail=code, value=amount)
     _add_log(state, f"Знайдено: +{amount} {_rn(resource)}!")
     state.save()
     return state, 200

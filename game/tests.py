@@ -1,8 +1,8 @@
 from django.contrib.auth.models import User
 from django.test import TestCase
 
-from . import engine
-from .models import GameGroup, Membership, Profile, ScanCooldown, default_settings
+from . import awards, engine
+from .models import GameEvent, GameGroup, Membership, Profile, ScanCooldown, default_settings
 
 
 def make_user(username, email=None, role=Profile.ROLE_PLAYER):
@@ -453,3 +453,90 @@ class BattleLuckTests(TestCase):
         b = engine.battle_conf(old)
         self.assertEqual(b["sword_min"], 8)
         self.assertEqual(b["dodge_chance"], 8)
+
+
+class AwardsTests(TestCase):
+    def setUp(self):
+        self.mod = make_user("mod_aw", role=Profile.ROLE_MODERATOR)
+        self.p1 = make_user("aw_p1")
+        self.p2 = make_user("aw_p2")
+        self.p3 = make_user("aw_p3")
+        self.g = GameGroup.objects.create(name="Нагороди", moderator=self.mod)
+        self.m1 = Membership.objects.create(group=self.g, user=self.p1)
+        self.m2 = Membership.objects.create(group=self.g, user=self.p2)
+        self.m3 = Membership.objects.create(group=self.g, user=self.p3)
+        self.s1 = engine.get_state(self.m1)
+        self.s2 = engine.get_state(self.m2)
+        self.s3 = engine.get_state(self.m3)
+
+    def test_scan_creates_event_and_stats(self):
+        engine.process_qr(self.g, self.m1, "wood_1")
+        engine.process_qr(self.g, self.m1, "gold_2")
+        engine.process_qr(self.g, self.m2, "gold_3")
+        data = awards.compute_awards(self.g)
+        p1 = next(p for p in data["players"] if p["user"]["id"] == self.p1.id)
+        self.assertEqual(p1["stats"]["scans"], 2)
+        self.assertEqual(p1["stats"]["gold"], 1)
+        self.assertEqual(p1["stats"]["codes"], 2)
+        self.assertEqual(data["group"]["codes_found"], 3)
+        self.assertTrue(p1["award"] and p1["award"]["title"])
+
+    def test_first_winner_and_rare_finder(self):
+        # p1 перемагає дракона
+        self.s1.sword = 1
+        self.s1.dragon_life = 3
+        self.s1.life = 100
+        self.s1.save()
+        engine.process_action(self.s1, self.g.settings, "sword", battle_mode=True)
+        # p2 знаходить код пізніше (штучно відсуваємо час старту)
+        engine.process_qr(self.g, self.m2, "gold_1")
+        GameEvent.objects.create(group=self.g, user=self.p2, kind="scan", detail="gold_6", value=1)
+        ev = GameEvent.objects.filter(group=self.g, detail="gold_6").first()
+        GameEvent.objects.filter(pk=ev.pk).update(at=self.g.round_started_at + __import__("datetime").timedelta(minutes=12))
+        data = awards.compute_awards(self.g)
+        p1 = next(p for p in data["players"] if p["user"]["id"] == self.p1.id)
+        p2 = next(p for p in data["players"] if p["user"]["id"] == self.p2.id)
+        self.assertEqual(p1["award"]["title"], "Перший переможець")
+        self.assertEqual(p2["award"]["title"], "Слідопит")
+        self.assertIn("gold_6", p2["award"]["desc"])
+        self.assertEqual(data["first_winner_id"], self.p1.id)
+
+    def test_everyone_gets_unique_award(self):
+        engine.process_qr(self.g, self.m1, "wood_1")
+        engine.process_qr(self.g, self.m2, "iron_1")
+        # p3 не робив нічого
+        data = awards.compute_awards(self.g)
+        titles = [p["award"]["title"] for p in data["players"]]
+        self.assertEqual(len(titles), 3)
+        self.assertTrue(all(titles))
+        self.assertEqual(len(set(titles)), 3)  # нагороди унікальні
+
+    def test_builder_award(self):
+        s = self.s2
+        s.wood = 100; s.iron = 100; s.gold = 100
+        s.save()
+        for b in ("castle", "forge", "magic"):
+            engine.process_action(s, self.g.settings, b)
+        data = awards.compute_awards(self.g)
+        p2 = next(p for p in data["players"] if p["user"]["id"] == self.p2.id)
+        self.assertEqual(p2["award"]["title"], "Будівельник")
+
+    def test_awards_api_access(self):
+        self.client.force_login(self.p1)
+        r = self.client.get(f"/api/groups/{self.g.id}/awards/")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("me", r.json())
+        r2 = self.client.get(f"/api/moderator/groups/{self.g.id}/awards/")
+        self.assertEqual(r2.status_code, 403)
+        self.client.force_login(self.mod)
+        r3 = self.client.get(f"/api/moderator/groups/{self.g.id}/awards/")
+        self.assertEqual(r3.status_code, 200)
+
+    def test_new_round_resets_awards_window(self):
+        engine.process_qr(self.g, self.m1, "wood_1")
+        self.client.force_login(self.mod)
+        r = self.client.post(f"/api/moderator/groups/{self.g.id}/new-round/")
+        self.assertEqual(r.status_code, 200)
+        self.g.refresh_from_db()
+        data = awards.compute_awards(self.g)
+        self.assertEqual(data["group"]["codes_found"], 0)

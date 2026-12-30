@@ -156,6 +156,14 @@
       <div class="pa-result-inner">
         <div class="pa-result-title">{{ result === 'win' ? 'Перемога!' : 'Поразка' }}</div>
         <div class="pa-result-sub">{{ result === 'win' ? 'Дракона переможено 🎉' : 'Спробуй ще — у тебе вийде!' }}</div>
+        <div v-if="award" class="pa-award">
+          <div class="pa-award-icon">{{ award.icon }}</div>
+          <div class="pa-award-title">{{ award.title }}</div>
+          <div class="pa-award-desc">{{ award.desc }}</div>
+          <div v-if="awardStats" class="pa-award-stats">
+            Сканів: {{ awardStats.scans }} · Кодів: {{ awardStats.codes }}<template v-if="awardStats.crits"> · Критів: {{ awardStats.crits }}</template><template v-if="awardStats.max_hit"> · Макс. удар: {{ awardStats.max_hit }}</template>
+          </div>
+        </div>
         <button class="pa-result-btn" @click="dismissResult">{{ result === 'win' ? 'Грати ще' : 'Ще раз' }}</button>
       </div>
     </div>
@@ -194,7 +202,9 @@ export default {
             result: null,
             resultFor: '',
             initialized: false,
-            pendingAction: false
+            pendingAction: false,
+            award: null,
+            awardStats: null
         }
     },
     computed: {
@@ -269,12 +279,25 @@ export default {
             const isLose = log.indexOf('Поразка') !== -1 && (acted || prevLog.indexOf('Поразка') === -1);
             if (isWin) {
                 this.result = 'win'; this.resultFor = log; this.battleMode = false;
+                this.fetchAward();
             } else if (isLose) {
                 this.result = 'lose'; this.resultFor = log; this.battleMode = false;
+                this.fetchAward();
             }
+        },
+        async fetchAward() {
+            this.award = null; this.awardStats = null;
+            try {
+                const res = await fetch(`/api/groups/${this.groupId}/awards/`, { headers: this.csrfHeaders() });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.me) { this.award = data.me.award; this.awardStats = data.me.stats; }
+                }
+            } catch (e) { console.error(e); }
         },
         dismissResult() {
             this.result = null;
+            this.award = null; this.awardStats = null;
         },
         async fetchStatus() {
             try {
@@ -968,6 +991,19 @@ export default {
     font-weight: 600;
     text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
 }
+.pa-award {
+    margin: 0 auto 18px;
+    max-width: 340px;
+    padding: 12px 14px;
+    border-radius: 16px;
+    background: rgba(10, 16, 28, 0.72);
+    border: 1px solid rgba(255, 209, 102, 0.55);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.pa-award-icon { font-size: 34px; line-height: 1.1; }
+.pa-award-title { font-size: clamp(18px, 5.4vw, 24px); font-weight: 900; color: #ffd166; }
+.pa-award-desc { margin-top: 3px; font-size: clamp(13px, 3.6vw, 15px); font-weight: 600; }
+.pa-award-stats { margin-top: 6px; font-size: 12px; color: #b9c4d6; }
 .pa-result-btn {
     min-height: 54px;
     padding: 10px 36px;

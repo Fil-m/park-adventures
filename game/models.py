@@ -4,6 +4,7 @@ import secrets
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import models
+from django.utils import timezone
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 
@@ -118,6 +119,7 @@ class GameGroup(models.Model):
     settings = models.JSONField(default=default_settings)
     join_code = models.CharField(max_length=16, unique=True, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
+    round_started_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
         ordering = ["-created_at"]
@@ -192,3 +194,30 @@ def create_profile(sender, instance, created, **kwargs):
         owner_emails = {e.strip().lower() for e in getattr(settings, "OWNER_EMAILS", []) if e}
         role = Profile.ROLE_OWNER if (instance.email and instance.email.lower() in owner_emails) else Profile.ROLE_PLAYER
         Profile.objects.create(user=instance, role=role)
+
+
+class GameEvent(models.Model):
+    """Подія гри для статистики й нагород: скан коду, удар, крит, блок, перемога тощо."""
+
+    KIND_SCAN = "scan"
+    KIND_HIT = "hit"
+    KIND_CRIT = "crit"
+    KIND_DODGE = "dodge"
+    KIND_BLOCK = "block"
+    KIND_TAKEN = "taken"
+    KIND_ELIXIR = "elixir"
+    KIND_BUILD = "build"
+    KIND_CRAFT = "craft"
+    KIND_WIN = "win"
+    KIND_LOSE = "lose"
+
+    group = models.ForeignKey(GameGroup, on_delete=models.CASCADE, related_name="events")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="game_events")
+    kind = models.CharField(max_length=16)
+    detail = models.CharField(max_length=64, blank=True, default="")
+    value = models.IntegerField(default=0)
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["at", "id"]
+        indexes = [models.Index(fields=["group", "at"])]

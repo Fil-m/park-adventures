@@ -39,6 +39,7 @@
       <div class="mb-3">
         <button class="btn btn-sm" :class="tab === 'players' ? 'btn-primary' : 'btn-outline-secondary'" @click="tab = 'players'">Гравці</button>
         <button class="btn btn-sm ms-2" :class="tab === 'settings' ? 'btn-primary' : 'btn-outline-secondary'" @click="tab = 'settings'">Налаштування гри</button>
+        <button class="btn btn-sm ms-2" :class="tab === 'awards' ? 'btn-primary' : 'btn-outline-secondary'" @click="openAwards">🏅 Нагороди</button>
       </div>
 
       <!-- ЗАПРОШЕННЯ -->
@@ -170,7 +171,7 @@
       </template>
 
       <!-- НАЛАШТУВАННЯ -->
-      <template v-else>
+      <template v-else-if="tab === 'settings'">
         <div class="alert alert-info small" v-if="saveMsg">{{ saveMsg }}</div>
         <div class="card panel-card mb-3">
           <div class="card-header">Загальне</div>
@@ -249,6 +250,48 @@
           <button class="btn btn-outline-secondary" @click="draft = clone(selected.settings)">Відновити поточні</button>
         </div>
       </template>
+
+      <!-- НАГОРОДИ -->
+      <template v-else-if="tab === 'awards'">
+        <div class="card panel-card mb-3">
+          <div class="card-header d-flex justify-content-between align-items-center">
+            <span>Нагороди за раунд</span>
+            <button class="btn btn-sm btn-outline-secondary" @click="loadAwards">↻ Оновити</button>
+          </div>
+          <div class="card-body">
+            <div class="small text-secondary mb-2" v-if="awards && awards.group">
+              Знайдено кодів: <b>{{ awards.group.codes_found }}</b> з {{ awards.group.codes_total || '—' }}
+              <span v-if="awards.group.rarest"> · найдовше шукали «{{ awards.group.rarest.code }}» — {{ fmtTime(awards.group.rarest.seconds) }}</span>
+            </div>
+            <div class="table-responsive" v-if="awards && awards.players.length">
+              <table class="table table-sm table-dark mb-0">
+                <thead>
+                  <tr><th>Гравець</th><th>Нагорода</th><th>Сканів</th><th>Кодів</th><th>Крити</th><th>Макс. удар</th><th>Перемога</th></tr>
+                </thead>
+                <tbody>
+                  <tr v-for="p in awards.players" :key="p.user.id">
+                    <td>
+                      <div class="fw-bold">{{ p.user.name || p.user.username }}</div>
+                      <div class="text-secondary small">{{ p.user.username }}</div>
+                    </td>
+                    <td>
+                      <div class="fw-bold" v-if="p.award">{{ p.award.icon }} {{ p.award.title }}</div>
+                      <div class="text-secondary small" v-if="p.award">{{ p.award.desc }}</div>
+                    </td>
+                    <td>{{ p.stats.scans }}</td>
+                    <td>{{ p.stats.codes }}</td>
+                    <td>{{ p.stats.crits }}</td>
+                    <td>{{ p.stats.max_hit }}</td>
+                    <td>{{ p.stats.win_seconds != null ? fmtTime(p.stats.win_seconds) : '—' }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div v-else class="text-secondary small">Натисни «Оновити», щоб побачити нагороди.</div>
+            <div class="text-secondary small mt-2">Нагороди рахуються за поточний раунд. «Новий раунд» починає новий відлік статистики.</div>
+          </div>
+        </div>
+      </template>
     </template>
   </div>
 </template>
@@ -294,6 +337,7 @@ export default {
       },
       roles: { owner: 'Власник', moderator: 'Модератор', player: 'Гравець' },
       resEdit: null,
+      awards: null,
       resourceList: [
         { key: 'wood', label: 'Дерево', icon: '🪵' },
         { key: 'iron', label: 'Залізо', icon: '⛓️' },
@@ -346,6 +390,7 @@ export default {
       this.saveMsg = '';
       this.searchQ = ''; this.searchResults = []; this.searchDone = false;
       this.showQr = false;
+      this.awards = null;
       this.startTimer();
     },
     async openGroup(id) {
@@ -358,6 +403,23 @@ export default {
       this.stopTimer();
       this.selected = null;
       this.loadGroups();
+    },
+    fmtTime(sec) {
+      sec = Math.round(sec || 0);
+      if (sec < 60) return sec + ' с';
+      const m = Math.floor(sec / 60);
+      if (m < 60) return m + ' хв';
+      return Math.floor(m / 60) + ' год ' + (m % 60) + ' хв';
+    },
+    openAwards() {
+      this.tab = 'awards';
+      this.loadAwards();
+    },
+    async loadAwards() {
+      if (!this.selected) return;
+      try {
+        this.awards = await this.api(`/api/moderator/groups/${this.selected.id}/awards/`);
+      } catch (e) { this.error = e.message; }
     },
     toggleRes(m) {
       this.resEdit = this.resEdit === m.user.id ? null : m.user.id;

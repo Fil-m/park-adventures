@@ -10,12 +10,13 @@ from django.db.models import Q
 from django.middleware.csrf import get_token
 from django.views.generic import TemplateView
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import engine
+from . import awards, engine
 from .models import (
     GameGroup, Membership, Profile, RESOURCES, new_join_code,
 )
@@ -408,6 +409,8 @@ class ModeratorGroupResetView(ModeratorAccess):
             st.save()
         if not user_id:
             g.cooldowns.all().delete()
+            g.round_started_at = timezone.now()
+            g.save(update_fields=["round_started_at"])
         return Response(group_detail(g))
 
 
@@ -421,7 +424,17 @@ class ModeratorNewRoundView(ModeratorAccess):
             engine.reset_state(st, g.settings, "Нова гра!")
             st.save()
         g.cooldowns.all().delete()
+        g.round_started_at = timezone.now()
+        g.save(update_fields=["round_started_at"])
         return Response(group_detail(g))
+
+
+class ModeratorAwardsView(ModeratorAccess):
+    """Нагороди й статистика всіх гравців групи за поточний раунд."""
+
+    def get(self, request, group_id):
+        g = moderator_group_or_404(request.user, group_id)
+        return Response(awards.compute_awards(g))
 
 
 # ------------------------------------------------------------------ player
@@ -487,6 +500,18 @@ class GroupStatusView(PlayerGroupAccess):
         out.update({"group_id": m.group.id, "group_name": m.group.name,
                     "cooldown_seconds": m.group.settings.get("cooldown_seconds", 60)})
         return Response(out)
+
+
+class GroupAwardsView(PlayerGroupAccess):
+    """Нагороди й статистика за поточний раунд; поле me — для поточного гравця."""
+
+    def get(self, request, group_id):
+        m, err = self.get_membership(request, group_id)
+        if err:
+            return err
+        data = awards.compute_awards(m.group)
+        data["me"] = next((p for p in data["players"] if p["user"]["id"] == request.user.id), None)
+        return Response(data)
 
 
 class GroupActionView(PlayerGroupAccess):
