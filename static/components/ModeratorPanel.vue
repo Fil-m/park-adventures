@@ -112,11 +112,12 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="m in selected.members" :key="m.user.id">
+                <template v-for="m in selected.members" :key="m.user.id">
+                <tr>
                   <td>
                     <div class="fw-bold">{{ m.user.name || m.user.username }}</div>
                     <div class="text-secondary small">{{ m.user.email }}</div>
-                    <div class="text-secondary small" v-if="m.state.log">{{ m.state.log }}</div>
+                    <div class="text-secondary small member-log" v-if="m.state.log">{{ m.state.log }}</div>
                   </td>
                   <td>
                     <button class="btn btn-sm" :class="m.can_play ? 'btn-outline-success' : 'btn-outline-secondary'"
@@ -132,10 +133,35 @@
                   <td>{{ m.state.sword }} / {{ m.state.magic_sword }}</td>
                   <td>{{ m.state.elixir }}</td><td>{{ m.state.flash }}</td>
                   <td class="text-nowrap">
+                    <button class="btn btn-sm me-1" :class="resEdit === m.user.id ? 'btn-primary' : 'btn-outline-primary'"
+                            @click="toggleRes(m)" title="Додати або забрати ресурси гравця">🪵±</button>
                     <button class="btn btn-sm btn-outline-secondary me-1" @click="resetPlayer(m)" title="Скинути прогрес гравця">↺</button>
                     <button class="btn btn-sm btn-outline-danger" @click="removeMember(m)" title="Видалити з групи">✕</button>
                   </td>
                 </tr>
+                <tr v-if="resEdit === m.user.id" class="res-editor-row">
+                  <td colspan="15">
+                    <div class="res-editor">
+                      <div class="res-line" v-for="r in resourceList" :key="r.key">
+                        <span class="res-label">{{ r.icon }} {{ r.label }}</span>
+                        <div class="btn-group btn-group-sm" role="group">
+                          <button class="btn btn-outline-danger" :disabled="busy || m.state[r.key] <= 0" @click="changeRes(m, r.key, -10)">−10</button>
+                          <button class="btn btn-outline-danger" :disabled="busy || m.state[r.key] <= 0" @click="changeRes(m, r.key, -1)">−1</button>
+                        </div>
+                        <span class="res-val">{{ m.state[r.key] }}</span>
+                        <div class="btn-group btn-group-sm" role="group">
+                          <button class="btn btn-outline-success" :disabled="busy" @click="changeRes(m, r.key, 1)">+1</button>
+                          <button class="btn btn-outline-success" :disabled="busy" @click="changeRes(m, r.key, 10)">+10</button>
+                        </div>
+                        <input class="form-control form-control-sm res-set" type="number" min="0" max="999999"
+                               :value="m.state[r.key]" :disabled="busy" @change="setRes(m, r.key, $event)"
+                               title="Встановити точне значення">
+                      </div>
+                      <div class="text-secondary small">Зміни одразу зберігаються на сервері й видно гравцю в грі.</div>
+                    </div>
+                  </td>
+                </tr>
+                </template>
                 <tr v-if="!selected.members.length"><td colspan="15" class="text-center text-secondary py-3">Ще немає гравців — додай першого вище.</td></tr>
               </tbody>
             </table>
@@ -249,6 +275,12 @@ export default {
         no_shield_damage: 'Без щита: шкода гравцю за удар', sword_clicks_limit: 'Ударів мечем до зносу',
       },
       roles: { owner: 'Власник', moderator: 'Модератор', player: 'Гравець' },
+      resEdit: null,
+      resourceList: [
+        { key: 'wood', label: 'Дерево', icon: '🪵' },
+        { key: 'iron', label: 'Залізо', icon: '⛓️' },
+        { key: 'gold', label: 'Золото', icon: '🪙' },
+      ],
     };
   },
   computed: {
@@ -308,6 +340,37 @@ export default {
       this.stopTimer();
       this.selected = null;
       this.loadGroups();
+    },
+    toggleRes(m) {
+      this.resEdit = this.resEdit === m.user.id ? null : m.user.id;
+    },
+    async changeRes(m, key, delta) {
+      await this.applyRes(m, key, delta);
+    },
+    async setRes(m, key, ev) {
+      const raw = parseInt(ev.target.value, 10);
+      if (isNaN(raw) || raw < 0) { ev.target.value = m.state[key]; return; }
+      const target = Math.min(999999, raw);
+      const delta = target - m.state[key];
+      if (!delta) return;
+      const ok = await this.applyRes(m, key, delta);
+      if (!ok) ev.target.value = m.state[key];
+    },
+    async applyRes(m, key, delta) {
+      if (!delta || this.busy) return false;
+      this.busy = true;
+      try {
+        this.selected = await this.api(`/api/moderator/groups/${this.selected.id}/members/${m.user.id}/resources/`, {
+          method: 'POST',
+          headers: this.headers({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ resource: key, delta }),
+        });
+        this.error = '';
+        return true;
+      } catch (e) {
+        this.error = e.message;
+        return false;
+      } finally { this.busy = false; }
     },
     async refresh() {
       if (!this.selected) return;

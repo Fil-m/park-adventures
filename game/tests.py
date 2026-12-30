@@ -250,3 +250,64 @@ class SelfPlayerTests(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.json()["joined"])
         self.assertTrue(Membership.objects.filter(group=self.g, user=self.mod, can_play=True).exists())
+
+
+class ResourceAdminTests(TestCase):
+    """Модератор може додавати й забирати ресурси гравцям у своїй групі."""
+
+    def setUp(self):
+        self.mod = make_user("mod_res", role=Profile.ROLE_MODERATOR)
+        self.other_mod = make_user("mod_res_other", role=Profile.ROLE_MODERATOR)
+        self.owner = make_user("owner_res", role=Profile.ROLE_OWNER)
+        self.player = make_user("pl_res")
+        self.g = GameGroup.objects.create(name="Ресурси", moderator=self.mod)
+        self.mem = Membership.objects.create(group=self.g, user=self.player)
+        self.url = f"/api/moderator/groups/{self.g.id}/members/{self.player.id}/resources/"
+
+    def test_gives_and_takes(self):
+        self.client.force_login(self.mod)
+        r = self.client.post(self.url, {"resource": "wood", "delta": 100}, content_type="application/json")
+        self.assertEqual(r.status_code, 200)
+        st = self.mem.state
+        st.refresh_from_db()
+        self.assertEqual(st.wood, 100)
+        r = self.client.post(self.url, {"resource": "wood", "delta": -40}, content_type="application/json")
+        self.assertEqual(r.status_code, 200)
+        st.refresh_from_db()
+        self.assertEqual(st.wood, 60)
+        self.assertIn("Модератор забрав 40 дерево", st.log)
+
+    def test_all_resources_supported(self):
+        self.client.force_login(self.mod)
+        for res, delta in (("iron", 5), ("gold", 3)):
+            r = self.client.post(self.url, {"resource": res, "delta": delta}, content_type="application/json")
+            self.assertEqual(r.status_code, 200)
+        st = self.mem.state
+        st.refresh_from_db()
+        self.assertEqual((st.iron, st.gold), (5, 3))
+
+    def test_take_clamped_to_zero_and_error_when_empty(self):
+        self.client.force_login(self.mod)
+        st = engine.get_state(self.mem)
+        st.wood = 3
+        st.save()
+        r = self.client.post(self.url, {"resource": "wood", "delta": -10}, content_type="application/json")
+        self.assertEqual(r.status_code, 200)
+        st.refresh_from_db()
+        self.assertEqual(st.wood, 0)
+        r = self.client.post(self.url, {"resource": "wood", "delta": -1}, content_type="application/json")
+        self.assertEqual(r.status_code, 400)
+
+    def test_bad_resource_and_zero_delta(self):
+        self.client.force_login(self.mod)
+        self.assertEqual(self.client.post(self.url, {"resource": "food", "delta": 1}, content_type="application/json").status_code, 400)
+        self.assertEqual(self.client.post(self.url, {"resource": "wood", "delta": 0}, content_type="application/json").status_code, 400)
+        self.assertEqual(self.client.post(self.url, {"resource": "wood", "delta": "abc"}, content_type="application/json").status_code, 400)
+
+    def test_only_group_moderator_or_owner(self):
+        self.client.force_login(self.player)
+        self.assertEqual(self.client.post(self.url, {"resource": "wood", "delta": 1}, content_type="application/json").status_code, 403)
+        self.client.force_login(self.other_mod)
+        self.assertEqual(self.client.post(self.url, {"resource": "wood", "delta": 1}, content_type="application/json").status_code, 403)
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.post(self.url, {"resource": "wood", "delta": 1}, content_type="application/json").status_code, 200)

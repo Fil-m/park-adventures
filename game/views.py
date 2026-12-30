@@ -17,7 +17,7 @@ from rest_framework.views import APIView
 
 from . import engine
 from .models import (
-    GameGroup, Membership, Profile, new_join_code,
+    GameGroup, Membership, Profile, RESOURCES, new_join_code,
 )
 
 
@@ -359,6 +359,40 @@ class ModeratorMemberView(ModeratorAccess):
         g = moderator_group_or_404(request.user, group_id)
         Membership.objects.filter(group=g, user_id=user_id).delete()
         return Response({"ok": True})
+
+
+class ModeratorMemberResourcesView(ModeratorAccess):
+    """Модератор додає або забирає ресурси гравцю: resource + delta (може бути від'ємною)."""
+
+    def post(self, request, group_id, user_id):
+        g = moderator_group_or_404(request.user, group_id)
+        m = get_object_or_404(Membership, group=g, user_id=user_id)
+        st = engine.get_state(m)
+        res = request.data.get("resource")
+        if res not in RESOURCES:
+            return server_error("Ресурс має бути wood / iron / gold")
+        try:
+            delta = int(request.data.get("delta", 0))
+        except (TypeError, ValueError):
+            return server_error("delta: потрібне ціле число")
+        if delta == 0:
+            return server_error("Вкажи, скільки додати або забрати")
+        if abs(delta) > 1000000:
+            return server_error("Забагато за один раз (макс. 1 000 000)")
+        cur = getattr(st, res)
+        new = max(0, min(999999, cur + delta))
+        actual = new - cur
+        if actual == 0:
+            return server_error("У гравця вже 0 — немає що забирати")
+        setattr(st, res, new)
+        name = engine.RESOURCE_NAMES.get(res, res)
+        if actual > 0:
+            text = f"Модератор додав +{actual} {name}."
+        else:
+            text = f"Модератор забрав {abs(actual)} {name}."
+        st.log = (st.log + " " + text).strip() if st.log else text
+        st.save(update_fields=[res, "log", "updated_at"])
+        return Response(group_detail(g))
 
 
 class ModeratorGroupResetView(ModeratorAccess):

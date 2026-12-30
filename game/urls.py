@@ -18,6 +18,7 @@ urlpatterns = [
     path("api/moderator/groups/<int:group_id>/settings/", views.ModeratorGroupSettingsView.as_view()),
     path("api/moderator/groups/<int:group_id>/members/", views.ModeratorGroupMembersView.as_view()),
     path("api/moderator/groups/<int:group_id>/members/<int:user_id>/", views.ModeratorMemberView.as_view()),
+    path("api/moderator/groups/<int:group_id>/members/<int:user_id>/resources/", views.ModeratorMemberResourcesView.as_view()),
     path("api/moderator/groups/<int:group_id>/reset/", views.ModeratorGroupResetView.as_view()),
     path("api/moderator/groups/<int:group_id>/new-round/", views.ModeratorNewRoundView.as_view()),
     path("api/moderator/groups/<int:group_id>/invite/rotate/", views.ModeratorGroupInviteRotateView.as_view()),
