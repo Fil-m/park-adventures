@@ -63,6 +63,11 @@
             <span class="pa-tool-icon icon-sword"></span>
             <span class="pa-tool-count">{{ player.sword }}</span>
           </button>
+          <button class="pa-tool" :class="{ 'is-empty': player.elixir <= 0 }" title="Еліксир"
+                  @click="doMainAction('elixir')">
+            <span class="pa-tool-icon icon-elixir"></span>
+            <span class="pa-tool-count">{{ player.elixir }}</span>
+          </button>
           <template v-if="player.magic > 0 || battleMode">
             <button class="pa-tool" :class="{ 'is-empty': player.magic_shield <= 0 }" title="Магічний щит"
                     @click="doMainAction('magic_shield')">
@@ -73,11 +78,6 @@
                     @click="doMainAction('magic_sword')">
               <span class="pa-tool-icon icon-magic-sword"></span>
               <span class="pa-tool-count">{{ player.magic_sword }}</span>
-            </button>
-            <button class="pa-tool" :class="{ 'is-empty': player.elixir <= 0 }" title="Еліксир"
-                    @click="doMainAction('elixir')">
-              <span class="pa-tool-icon icon-elixir"></span>
-              <span class="pa-tool-count">{{ player.elixir }}</span>
             </button>
             <button class="pa-tool" :class="{ 'is-empty': player.flash <= 0 }" title="Спалах"
                     @click="doMainAction('flash')">
@@ -155,7 +155,7 @@
     <div v-if="result" class="pa-result" :class="'is-' + result">
       <div class="pa-result-inner">
         <div class="pa-result-title">{{ result === 'win' ? 'Перемога!' : 'Поразка' }}</div>
-        <div class="pa-result-sub">{{ result === 'win' ? 'Дракона переможено 🎉' : 'Спробуй ще — у тебе вийде!' }}</div>
+        <div class="pa-result-sub">{{ result === 'win' ? 'Дракона переможено 🎉' : 'Дракон тебе повалив… Але він поранений! Зроби еліксир і повертайся в бій 💪' }}</div>
         <div v-if="award" class="pa-award">
           <div class="pa-award-icon">{{ award.icon }}</div>
           <div class="pa-award-title">{{ award.title }}</div>
@@ -164,7 +164,7 @@
             Сканів: {{ awardStats.scans }} · Кодів: {{ awardStats.codes }}<template v-if="awardStats.crits"> · Критів: {{ awardStats.crits }}</template><template v-if="awardStats.max_hit"> · Макс. удар: {{ awardStats.max_hit }}</template>
           </div>
         </div>
-        <button class="pa-result-btn" @click="dismissResult">{{ result === 'win' ? 'Грати ще' : 'Ще раз' }}</button>
+        <button class="pa-result-btn" @click="dismissResult">{{ result === 'win' ? 'Грати ще' : 'Повернутися' }}</button>
       </div>
     </div>
   </div>
@@ -282,7 +282,6 @@ export default {
                 this.fetchAward();
             } else if (isLose) {
                 this.result = 'lose'; this.resultFor = log; this.battleMode = false;
-                this.fetchAward();
             }
         },
         async fetchAward() {

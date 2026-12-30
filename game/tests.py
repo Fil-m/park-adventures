@@ -62,7 +62,7 @@ class EngineTests(TestCase):
         self.state.dragon_life = 5
         self.state.save()
         engine.process_action(self.state, self.group.settings, "sword", battle_mode=True)
-        self.assertEqual(self.state.dragon_life, 100)  # раунд виграно і скинуто
+        self.assertEqual(self.state.dragon_life, 205)  # раунд виграно і скинуто (HP дракона з налаштувань)
         self.assertIn("Перемога", self.state.log)
 
     def test_custom_battle_settings(self):
@@ -339,6 +339,7 @@ class BattleLuckTests(TestCase):
     def test_sword_crit_doubles_damage(self):
         self.tune(sword_min=8, sword_max=8, crit_chance=100, crit_multiplier=2)
         self.st.sword = 1
+        self.st.dragon_life = 100
         self.st.save()
         engine.process_action(self.st, self.g.settings, "sword", battle_mode=True)
         self.assertEqual(self.st.dragon_life, 84)
@@ -421,6 +422,7 @@ class BattleLuckTests(TestCase):
     def test_flash_has_no_crit_but_recoil(self):
         self.tune(flash_min=35, flash_max=35, flash_self_damage=12, crit_chance=100, crit_multiplier=3)
         self.st.flash = 1
+        self.st.dragon_life = 100
         self.st.save()
         engine.process_action(self.st, self.g.settings, "flash", battle_mode=True)
         self.assertEqual(self.st.dragon_life, 65)
@@ -431,6 +433,7 @@ class BattleLuckTests(TestCase):
         self.tune(magic_sword_min=12, magic_sword_max=12, magic_sword_crit_chance=100, crit_multiplier=2)
         self.st.magic = 1
         self.st.magic_sword = 1
+        self.st.dragon_life = 100
         self.st.save()
         engine.process_action(self.st, self.g.settings, "magic_sword", battle_mode=True)
         self.assertEqual(self.st.dragon_life, 76)
@@ -540,3 +543,87 @@ class AwardsTests(TestCase):
         self.g.refresh_from_db()
         data = awards.compute_awards(self.g)
         self.assertEqual(data["group"]["codes_found"], 0)
+
+
+class BossFightTests(TestCase):
+    """Нові правила боса: поразка не скидає прогрес, еліксир — вільна дія, щит має свій ресурс."""
+
+    def setUp(self):
+        self.mod = make_user("mod_boss", role=Profile.ROLE_MODERATOR)
+        self.player = make_user("pl_boss")
+        self.g = GameGroup.objects.create(name="Бос", moderator=self.mod)
+        self.mem = Membership.objects.create(group=self.g, user=self.player)
+        self.st = engine.get_state(self.mem)
+
+    def tune(self, **kw):
+        s = default_settings()
+        s["battle"].update({"dodge_chance": 0, "shield_block_chance": 0, "magic_shield_block_chance": 0,
+                            "dragon_crit_chance": 0, "crit_chance": 0, "magic_sword_crit_chance": 0})
+        s["battle"].update(kw)
+        self.g.settings = engine.sanitize_settings(s)
+        self.g.save()
+        self.st.refresh_from_db()
+        return self.g.settings
+
+    def test_defaults_for_boss(self):
+        b = default_settings()["battle"]
+        self.assertEqual(b["dragon_hp"], 205)
+        self.assertEqual(b["shield_uses"], 8)
+        self.assertEqual(b["magic_shield_uses"], 10)
+        self.assertEqual(b["elixir_heal"], 45)
+        self.assertEqual((b["magic_shield_min"], b["magic_shield_max"]), (14, 19))
+        self.assertEqual((b["no_shield_min"], b["no_shield_max"]), (20, 28))
+
+    def test_defeat_keeps_progress_and_dragon_hp(self):
+        self.tune(sword_min=5, sword_max=5, no_shield_min=50, no_shield_max=50)
+        self.st.castle = 1; self.st.forge = 1; self.st.magic = 1
+        self.st.wood = 7; self.st.sword = 1; self.st.life = 1; self.st.dragon_life = 150
+        self.st.save()
+        engine.process_action(self.st, self.g.settings, "sword", battle_mode=True)
+        self.st.refresh_from_db()
+        self.assertEqual(self.st.life, 0)
+        self.assertEqual(self.st.dragon_life, 145)      # дракон лишився пораненим
+        self.assertEqual(self.st.castle, 1)              # будівлі не скинуто
+        self.assertEqual(self.st.wood, 7)
+        self.assertIn("Поразка", self.st.log)
+        self.assertIn("ще живий", self.st.log)
+
+    def test_zero_hp_needs_elixir(self):
+        self.tune(sword_min=5, sword_max=5, no_shield_min=50, no_shield_max=50)
+        self.st.life = 0; self.st.elixir = 1; self.st.sword = 1; self.st.dragon_life = 30
+        self.st.save()
+        engine.process_action(self.st, self.g.settings, "sword", battle_mode=True)
+        self.assertEqual(self.st.dragon_life, 30)        # не може атакувати без свідомості
+        self.assertIn("без свідомості", self.st.log)
+        engine.process_action(self.st, self.g.settings, "elixir", battle_mode=True)
+        self.assertEqual(self.st.life, 45)
+        self.assertEqual(self.st.elixir, 0)
+
+    def test_elixir_is_free_action(self):
+        self.tune(no_shield_min=50, no_shield_max=50)
+        self.st.life = 50; self.st.elixir = 1
+        self.st.save()
+        engine.process_action(self.st, self.g.settings, "elixir", battle_mode=True)
+        self.assertEqual(self.st.life, 95)               # +45 і дракон НЕ б'є у відповідь
+        self.assertEqual(self.st.elixir, 0)
+
+    def test_shield_has_own_durability(self):
+        self.tune(sword_min=5, sword_max=5, shield_uses=3, shield_min=1, shield_max=1)
+        self.st.sword = 1; self.st.shield = 1; self.st.dragon_life = 100; self.st.life = 100
+        self.st.save()
+        for _ in range(3):
+            engine.process_action(self.st, self.g.settings, "sword", battle_mode=True)
+        self.st.refresh_from_db()
+        self.assertEqual(self.st.shield, 0)
+        self.assertIn("Щит зламався", self.st.log)
+        self.assertEqual(self.st.sword, 1)               # меч ще цілий (3 удари з 10)
+
+    def test_sword_break_does_not_break_shield(self):
+        self.tune(sword_min=5, sword_max=5, sword_clicks_limit=1, shield_uses=8, shield_min=1, shield_max=1)
+        self.st.sword = 1; self.st.shield = 1; self.st.dragon_life = 100; self.st.life = 100
+        self.st.save()
+        engine.process_action(self.st, self.g.settings, "sword", battle_mode=True)
+        self.st.refresh_from_db()
+        self.assertEqual(self.st.sword, 0)
+        self.assertEqual(self.st.shield, 1)
+        self.assertIn("Зламався предмет", self.st.log)

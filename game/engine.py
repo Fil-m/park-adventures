@@ -169,6 +169,7 @@ def reset_state(state, settings, log=""):
     state.shield = state.magic_shield = state.sword = state.magic_sword = 0
     state.elixir = state.flash = 0
     state.sword_clicks = 0
+    state.shield_hits = 0
     state.score = 0
     d = new_state_defaults(settings)
     state.life = d["life"]
@@ -233,33 +234,50 @@ def _chance(percent):
 
 
 def _dragon_turn(state, b):
-    """Дракон відповідає ударом. Спочатку щит (шанс відбити), потім ухилення, потім шкода з шансом криту."""
-    if state.magic_shield > 0:
+    """Дракон відповідає ударом. Спочатку щит (шанс відбити), потім ухилення, потім шкода з шансом криту.
+
+    Щит має власний ресурс: кожен удар дракона, який він приймає (неважливо, відбив чи ні),
+    зменшує його ресурс; коли ресурс вичерпано — щит ламається.
+    """
+    has_magic_shield = state.magic_shield > 0
+    has_shield = state.shield > 0 and not has_magic_shield
+    if has_magic_shield:
         block_p, lo_key, hi_key = b["magic_shield_block_chance"], "magic_shield_min", "magic_shield_max"
-        shield_name = "магічний щит"
-    elif state.shield > 0:
+        shield_name, uses_key = "магічний щит", "magic_shield_uses"
+    elif has_shield:
         block_p, lo_key, hi_key = b["shield_block_chance"], "shield_min", "shield_max"
-        shield_name = "щит"
+        shield_name, uses_key = "щит", "shield_uses"
     else:
         block_p, lo_key, hi_key = 0, "no_shield_min", "no_shield_max"
-        shield_name = ""
+        shield_name, uses_key = "", ""
 
     if _chance(block_p):
-        _ev(state, "block", "magic_shield" if state.magic_shield > 0 else "shield", 0)
+        _ev(state, "block", "magic_shield" if has_magic_shield else "shield", 0)
         _add_log(state, f"Дракон б'є — {shield_name} витримав удар!")
-        return
-    if _chance(b["dodge_chance"]):
+    elif _chance(b["dodge_chance"]):
         _ev(state, "dodge", "", 0)
         _add_log(state, "Дракон б'є — ти ухилився!")
-        return
+    else:
+        dmg = _roll(b, lo_key, hi_key)
+        crit = _chance(b["dragon_crit_chance"])
+        if crit:
+            dmg *= b["crit_multiplier"]
+        state.life = max(0, state.life - dmg)
+        _ev(state, "taken", "dragon", dmg)
+        _add_log(state, f"Дракон б'є: −{dmg}" + (" (КРИТ!)" if crit else "") + ".")
 
-    dmg = _roll(b, lo_key, hi_key)
-    crit = _chance(b["dragon_crit_chance"])
-    if crit:
-        dmg *= b["crit_multiplier"]
-    state.life = max(0, state.life - dmg)
-    _ev(state, "taken", "dragon", dmg)
-    _add_log(state, f"Дракон б'є: −{dmg}" + (" (КРИТ!)" if crit else "") + ".")
+    if not shield_name:
+        return
+    # ресурс щита: навіть якщо удар відбито чи ухилився — щит приймає удар на себе
+    state.shield_hits = (state.shield_hits or 0) + 1
+    if state.shield_hits >= b[uses_key]:
+        state.shield_hits = 0
+        if has_magic_shield:
+            state.magic_shield -= 1
+            _add_log(state, f"Магічний щит зламався (витримав {b[uses_key]} ударів)!")
+        else:
+            state.shield -= 1
+            _add_log(state, f"Щит зламався (витримав {b[uses_key]} ударів)!")
 
 
 def _ev(state, kind, detail="", value=0):
@@ -274,6 +292,11 @@ def _ev(state, kind, detail="", value=0):
 def _battle(state, settings, action):
     b = battle_conf(settings)
     state.log = ""
+
+    if state.life <= 0 and action != "elixir":
+        _add_log(state, "Ти без свідомості — випий еліксир, щоб повернутися в бій!")
+        state.save()
+        return state
 
     if action == "flash":
         if state.flash <= 0:
@@ -301,6 +324,8 @@ def _battle(state, settings, action):
         state.elixir -= 1
         _ev(state, "elixir", "elixir", healed)
         _add_log(state, f"Випив еліксир: +{healed} життя.")
+        state.save()
+        return state   # еліксир — вільна дія: дракон не б'є у відповідь
     elif action in ("sword", "magic_sword"):
         have = getattr(state, action)
         if have <= 0:
@@ -326,12 +351,6 @@ def _battle(state, settings, action):
             setattr(state, action, have - 1)
             state.sword_clicks = 0
             _add_log(state, f"Зламався предмет: {_an(action)}!")
-            if state.magic_shield > 0:
-                state.magic_shield -= 1
-                _add_log(state, "Магічний щит зламався!")
-            elif state.shield > 0:
-                state.shield -= 1
-                _add_log(state, "Щит зламався!")
     else:
         _add_log(state, "У бою можна використовувати лише предмети.")
         state.save()
@@ -349,7 +368,8 @@ def _battle(state, settings, action):
 
     if state.life <= 0:
         _ev(state, "lose", "", 0)
-        reset_state(state, settings, "Поразка… Спробуй ще!")
+        _add_log(state, f"Поразка… Дракон ще живий (HP: {state.dragon_life}). "
+                        "Зроби еліксир (+45 HP) — і повертайся в бій!")
     state.save()
     return state
 

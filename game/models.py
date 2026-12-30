@@ -41,10 +41,10 @@ def default_settings():
             "magic": {"wood": 3, "iron": 3, "gold": 3},
             # бойові предмети
             "shield": {"wood": 2, "iron": 2},
-            "magic_shield": {"wood": 2, "iron": 2, "gold": 2},
+            "magic_shield": {"wood": 1, "iron": 1, "gold": 1},
             "sword": {"wood": 3, "iron": 2},
-            "magic_sword": {"wood": 2, "iron": 2, "gold": 2},
-            "elixir": {"gold": 2},
+            "magic_sword": {"wood": 1, "iron": 1, "gold": 1},
+            "elixir": {"gold": 1},
             "flash": {"wood": 2, "iron": 2, "gold": 2},
         },
         "requirements": {
@@ -55,21 +55,23 @@ def default_settings():
             "sword": ["forge"],
             "magic_shield": ["magic"],
             "magic_sword": ["magic"],
-            "elixir": ["magic"],
+            "elixir": ["forge"],   # еліксир доступний уже після кузні — щоб було чим лікуватися й без магії
             "flash": ["magic"],
         },
         "battle": {
             "player_hp": 100,
-            "dragon_hp": 100,
+            "dragon_hp": 205,
             # зброя: діапазон шкоди + шанс криту (у відсотках); крит множиться на crit_multiplier
             "sword_min": 8, "sword_max": 12, "crit_chance": 15,
             "magic_sword_min": 12, "magic_sword_max": 17, "magic_sword_crit_chance": 25,
             "flash_min": 30, "flash_max": 40, "flash_self_damage": 12,
             "elixir_heal": 45,
             # захист: скільки шкоди проходить, якщо щит не відбив удар
-            "shield_min": 9, "shield_max": 13, "shield_block_chance": 18,
-            "magic_shield_min": 6, "magic_shield_max": 9, "magic_shield_block_chance": 32,
-            "no_shield_min": 13, "no_shield_max": 19,
+            "shield_min": 16, "shield_max": 23, "shield_block_chance": 15,
+            "magic_shield_min": 14, "magic_shield_max": 19, "magic_shield_block_chance": 22,
+            "no_shield_min": 20, "no_shield_max": 28,
+            # ресурс щитів: скільки ударів дракона щит витримує, перш ніж зламається
+            "shield_uses": 8, "magic_shield_uses": 10,
             # удача
             "crit_multiplier": 2,
             "dragon_crit_chance": 10,
@@ -170,6 +172,7 @@ class PlayerState(models.Model):
     elixir = models.IntegerField(default=0)
     flash = models.IntegerField(default=0)
     sword_clicks = models.IntegerField(default=0)
+    shield_hits = models.IntegerField(default=0)
     log = models.TextField(blank=True, default="")
     updated_at = models.DateTimeField(auto_now=True)
 

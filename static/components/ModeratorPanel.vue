@@ -242,7 +242,8 @@
         </div>
         <div class="alert alert-info small" v-if="draft && draft.battle">
           Шкода — випадкове число з діапазону «від…до». Шанси — у відсотках (0–100). Крит множить ушкодження на «множник».
-          Дракон б'є у відповідь після кожної твоєї дії (крім перемоги). Еліксир не витрачається, якщо життя вже повне.
+          Дракон б'є у відповідь після кожної атаки, крім перемоги; еліксир — вільна дія (лікує +HP, дракон не б'є).
+          Меч ламається після N ударів; щит — після N ударів дракона. Поразка не скидає прогрес: HP стає 0, дракон лишається пораненим.
         </div>
 
         <div class="d-flex gap-2 mb-5">
@@ -313,7 +314,7 @@ export default {
         { title: 'Магічний меч', keys: ['magic_sword_min', 'magic_sword_max', 'magic_sword_crit_chance'] },
         { title: 'Спалах', keys: ['flash_min', 'flash_max', 'flash_self_damage'] },
         { title: 'Еліксир', keys: ['elixir_heal'] },
-        { title: 'Захист', keys: ['shield_min', 'shield_max', 'shield_block_chance', 'magic_shield_min', 'magic_shield_max', 'magic_shield_block_chance', 'no_shield_min', 'no_shield_max'] },
+        { title: 'Захист', keys: ['shield_min', 'shield_max', 'shield_block_chance', 'shield_uses', 'magic_shield_min', 'magic_shield_max', 'magic_shield_block_chance', 'magic_shield_uses', 'no_shield_min', 'no_shield_max'] },
         { title: 'Удача', keys: ['crit_multiplier', 'dragon_crit_chance', 'dodge_chance'] },
       ],
       labels: {
@@ -331,6 +332,7 @@ export default {
         shield_block_chance: 'Щит: шанс відбити, %',
         magic_shield_min: 'Маг. щит: пропускає від', magic_shield_max: 'Маг. щит: пропускає до',
         magic_shield_block_chance: 'Маг. щит: шанс відбити, %',
+        shield_uses: 'Щит: ударів дракона до зносу', magic_shield_uses: 'Маг. щит: ударів до зносу',
         no_shield_min: 'Без щита: шкода від', no_shield_max: 'Без щита: шкода до',
         crit_multiplier: 'Крит: множник шкоди', dragon_crit_chance: 'Дракон: шанс криту, %',
         dodge_chance: 'Ухилення, %',
