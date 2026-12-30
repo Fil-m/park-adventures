@@ -230,14 +230,18 @@
           </div>
         </div>
 
-        <div class="card panel-card mb-3">
-          <div class="card-header">Бій і здоров'я</div>
+        <div v-for="sec in battleSections" :key="sec.title" class="card panel-card mb-3">
+          <div class="card-header">{{ sec.title }}</div>
           <div class="card-body settings-grid">
-            <div v-for="key in battleKeys" :key="key">
+            <div v-for="key in sec.keys" :key="key">
               <label>{{ battleLabel(key) }}</label>
               <input type="number" min="0" class="form-control num-input" v-model.number="draft.battle[key]">
             </div>
           </div>
+        </div>
+        <div class="alert alert-info small" v-if="draft && draft.battle">
+          Шкода — випадкове число з діапазону «від…до». Шанси — у відсотках (0–100). Крит множить ушкодження на «множник».
+          Дракон б'є у відповідь після кожної твоєї дії (крім перемоги). Еліксир не витрачається, якщо життя вже повне.
         </div>
 
         <div class="d-flex gap-2 mb-5">
@@ -260,19 +264,33 @@ export default {
       showQr: false, copyMsg: '', canShare: false,
       actionList: ['castle', 'forge', 'magic', 'shield', 'magic_shield', 'sword', 'magic_sword', 'elixir', 'flash'],
       buildingList: ['castle', 'forge', 'magic'],
-      battleKeys: ['player_hp', 'dragon_hp', 'sword_damage', 'magic_sword_damage', 'flash_damage', 'flash_self_damage',
-                   'elixir_heal', 'elixir_self_damage', 'shield_damage', 'magic_shield_damage', 'no_shield_damage', 'sword_clicks_limit'],
+      battleSections: [
+        { title: 'Здоров\'я і зношуваність', keys: ['player_hp', 'dragon_hp', 'sword_clicks_limit'] },
+        { title: 'Меч', keys: ['sword_min', 'sword_max', 'crit_chance'] },
+        { title: 'Магічний меч', keys: ['magic_sword_min', 'magic_sword_max', 'magic_sword_crit_chance'] },
+        { title: 'Спалах', keys: ['flash_min', 'flash_max', 'flash_self_damage'] },
+        { title: 'Еліксир', keys: ['elixir_heal'] },
+        { title: 'Захист', keys: ['shield_min', 'shield_max', 'shield_block_chance', 'magic_shield_min', 'magic_shield_max', 'magic_shield_block_chance', 'no_shield_min', 'no_shield_max'] },
+        { title: 'Удача', keys: ['crit_multiplier', 'dragon_crit_chance', 'dodge_chance'] },
+      ],
       labels: {
         castle: 'Замок', forge: 'Кузня', magic: 'Магія', shield: 'Щит', magic_shield: 'Магічний щит',
         sword: 'Меч', magic_sword: 'Магічний меч', elixir: 'Еліксир', flash: 'Flash',
       },
       battleLabels: {
-        player_hp: 'HP гравця', dragon_hp: 'HP дракона',
-        sword_damage: 'Меч: урон дракону', magic_sword_damage: 'Магічний меч: урон дракону',
-        flash_damage: 'Flash: урон дракону', flash_self_damage: 'Flash: шкода гравцю',
-        elixir_heal: 'Еліксир: лікування', elixir_self_damage: 'Еліксир: шкода гравцю',
-        shield_damage: 'Щит: шкода гравцю за удар', magic_shield_damage: 'Маг. щит: шкода гравцю за удар',
-        no_shield_damage: 'Без щита: шкода гравцю за удар', sword_clicks_limit: 'Ударів мечем до зносу',
+        player_hp: 'HP гравця', dragon_hp: 'HP дракона', sword_clicks_limit: 'Ударів до зносу меча',
+        sword_min: 'Меч: шкода від', sword_max: 'Меч: шкода до', crit_chance: 'Меч: шанс криту, %',
+        magic_sword_min: 'Маг. меч: шкода від', magic_sword_max: 'Маг. меч: шкода до',
+        magic_sword_crit_chance: 'Маг. меч: шанс криту, %',
+        flash_min: 'Спалах: шкода від', flash_max: 'Спалах: шкода до', flash_self_damage: 'Спалах: віддача тобі',
+        elixir_heal: 'Еліксир: лікування',
+        shield_min: 'Щит: пропускає від', shield_max: 'Щит: пропускає до',
+        shield_block_chance: 'Щит: шанс відбити, %',
+        magic_shield_min: 'Маг. щит: пропускає від', magic_shield_max: 'Маг. щит: пропускає до',
+        magic_shield_block_chance: 'Маг. щит: шанс відбити, %',
+        no_shield_min: 'Без щита: шкода від', no_shield_max: 'Без щита: шкода до',
+        crit_multiplier: 'Крит: множник шкоди', dragon_crit_chance: 'Дракон: шанс криту, %',
+        dodge_chance: 'Ухилення, %',
       },
       roles: { owner: 'Власник', moderator: 'Модератор', player: 'Гравець' },
       resEdit: null,

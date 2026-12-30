@@ -25,7 +25,7 @@ class EngineTests(TestCase):
     def test_qr_and_group_cooldown(self):
         st, code = engine.process_qr(self.group, self.mem, "wood_1")
         self.assertEqual(code, 200)
-        self.assertEqual(st.wood, 1)
+        self.assertEqual(st.wood, 2)
         # інший гравець тієї ж групи одразу сканує той самий код — кулдаун спільний
         p2 = make_user("player2")
         m2 = Membership.objects.create(group=self.group, user=p2)
@@ -37,7 +37,7 @@ class EngineTests(TestCase):
         # за замовчуванням w = +100; змінюємо на 7 — і працює 7
         st, code = engine.process_qr(self.group, self.mem, "w")
         self.assertEqual(code, 200)
-        self.assertEqual(st.wood, 100)
+        self.assertEqual(st.wood, 10)
         s = default_settings()
         s["qr"] = [r for r in s["qr"] if r["code"] != "w"] + [{"code": "w", "resource": "wood", "amount": 7}]
         self.group.settings = engine.sanitize_settings(s)
@@ -45,10 +45,10 @@ class EngineTests(TestCase):
         ScanCooldown.objects.all().delete()
         st, code = engine.process_qr(self.group, self.mem, "w")
         self.assertEqual(code, 200)
-        self.assertEqual(st.wood, 107)
+        self.assertEqual(st.wood, 17)
 
     def test_build_and_costs(self):
-        self.state.wood = 2
+        self.state.wood = 5
         self.state.save()
         engine.process_action(self.state, self.group.settings, "castle")
         self.assertEqual(self.state.castle, 1)
@@ -68,7 +68,10 @@ class EngineTests(TestCase):
 
     def test_custom_battle_settings(self):
         s = default_settings()
-        s["battle"]["sword_damage"] = 50
+        b = s["battle"]
+        b.update({"sword_min": 50, "sword_max": 50, "crit_chance": 0, "dragon_crit_chance": 0,
+                  "dodge_chance": 0, "shield_block_chance": 0, "magic_shield_block_chance": 0,
+                  "no_shield_min": 0, "no_shield_max": 0})
         self.group.settings = engine.sanitize_settings(s)
         self.group.save()
         self.state.sword = 1
@@ -121,13 +124,13 @@ class ApiFlowTests(TestCase):
         self.assertEqual(r.json()["wood"], 0)
         r = c.post(f"/api/groups/{gid}/qr/", {"resource_input": "wood_1"}, content_type="application/json")
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.json()["wood"], 1)
+        self.assertEqual(r.json()["wood"], 2)
 
         # налаштування: ціна замку 1 дерево + кулдаун 1 сек
         c.force_login(self.moder)
         r = c.get(f"/api/moderator/groups/{gid}/")
         settings = r.json()["settings"]
-        settings["prices"]["castle"] = {"wood": 1}
+        settings["prices"]["castle"] = {"wood": 2}
         settings["cooldown_seconds"] = 1
         r = c.put(f"/api/moderator/groups/{gid}/settings/", {"settings": settings}, content_type="application/json")
         self.assertEqual(r.status_code, 200)
@@ -311,3 +314,142 @@ class ResourceAdminTests(TestCase):
         self.assertEqual(self.client.post(self.url, {"resource": "wood", "delta": 1}, content_type="application/json").status_code, 403)
         self.client.force_login(self.owner)
         self.assertEqual(self.client.post(self.url, {"resource": "wood", "delta": 1}, content_type="application/json").status_code, 200)
+
+
+class BattleLuckTests(TestCase):
+    """Крити, ухилення, блок щита, діапазони шкоди, еліксир, спалах."""
+
+    def setUp(self):
+        self.mod = make_user("mod_luck", role=Profile.ROLE_MODERATOR)
+        self.player = make_user("pl_luck")
+        self.g = GameGroup.objects.create(name="Удача", moderator=self.mod)
+        self.mem = Membership.objects.create(group=self.g, user=self.player)
+        self.st = engine.get_state(self.mem)
+
+    def tune(self, **kw):
+        s = default_settings()
+        s["battle"].update({"dodge_chance": 0, "shield_block_chance": 0, "magic_shield_block_chance": 0,
+                            "dragon_crit_chance": 0, "crit_chance": 0, "magic_sword_crit_chance": 0,
+                            "no_shield_min": 0, "no_shield_max": 0})
+        s["battle"].update(kw)
+        self.g.settings = engine.sanitize_settings(s)
+        self.g.save()
+        self.st.refresh_from_db()
+        return self.g.settings
+
+    def test_sword_crit_doubles_damage(self):
+        self.tune(sword_min=8, sword_max=8, crit_chance=100, crit_multiplier=2)
+        self.st.sword = 1
+        self.st.save()
+        engine.process_action(self.st, self.g.settings, "sword", battle_mode=True)
+        self.assertEqual(self.st.dragon_life, 84)
+        self.assertIn("КРИТ", self.st.log)
+
+    def test_sword_damage_within_range(self):
+        self.tune(sword_min=8, sword_max=12)
+        self.st.sword = 1
+        self.st.save()
+        for _ in range(40):
+            self.st.dragon_life = 100
+            self.st.sword = 1
+            self.st.sword_clicks = 0
+            self.st.log = ""
+            self.st.save()
+            engine.process_action(self.st, self.g.settings, "sword", battle_mode=True)
+            dmg = 100 - self.st.dragon_life if self.st.dragon_life > 0 else None
+            if dmg is not None:
+                self.assertTrue(8 <= dmg <= 12, dmg)
+
+    def test_dodge_avoids_damage(self):
+        self.tune(sword_min=5, sword_max=5, dodge_chance=100, no_shield_min=15, no_shield_max=15)
+        self.st.sword = 1
+        self.st.save()
+        engine.process_action(self.st, self.g.settings, "sword", battle_mode=True)
+        self.assertEqual(self.st.life, 100)
+        self.assertIn("ухилився", self.st.log)
+
+    def test_shield_block_and_damage(self):
+        self.tune(sword_min=5, sword_max=5, shield_min=11, shield_max=11, shield_block_chance=100)
+        self.st.sword = 1
+        self.st.shield = 1
+        self.st.save()
+        engine.process_action(self.st, self.g.settings, "sword", battle_mode=True)
+        self.assertEqual(self.st.life, 100)
+        self.assertIn("щит витримав", self.st.log)
+
+        self.tune(sword_min=5, sword_max=5, shield_min=11, shield_max=11, shield_block_chance=0)
+        self.st.life = 100
+        self.st.save()
+        engine.process_action(self.st, self.g.settings, "sword", battle_mode=True)
+        self.assertEqual(self.st.life, 89)
+
+    def test_dragon_crit_doubles_damage(self):
+        self.tune(sword_min=5, sword_max=5, no_shield_min=10, no_shield_max=10, dragon_crit_chance=100,
+                  crit_multiplier=2)
+        self.st.sword = 1
+        self.st.save()
+        engine.process_action(self.st, self.g.settings, "sword", battle_mode=True)
+        self.assertEqual(self.st.life, 80)
+        self.assertIn("КРИТ", self.st.log)
+
+    def test_elixir_heals_and_caps(self):
+        self.tune(sword_min=5, sword_max=5)
+        self.st.life = 70
+        self.st.elixir = 1
+        self.st.save()
+        engine.process_action(self.st, self.g.settings, "elixir", battle_mode=True)
+        self.assertEqual(self.st.life, 100)   # 70 + 45 → 100 (стеля)
+        self.assertEqual(self.st.elixir, 0)
+
+        self.tune(sword_min=5, sword_max=5)
+        self.st.life = 30
+        self.st.elixir = 1
+        self.st.save()
+        engine.process_action(self.st, self.g.settings, "elixir", battle_mode=True)
+        self.assertEqual(self.st.life, 75)    # +45
+        self.assertEqual(self.st.elixir, 0)
+
+    def test_elixir_not_consumed_at_full_hp(self):
+        self.tune(sword_min=5, sword_max=5)
+        self.st.life = 100
+        self.st.elixir = 1
+        self.st.save()
+        engine.process_action(self.st, self.g.settings, "elixir", battle_mode=True)
+        self.assertEqual(self.st.life, 100)
+        self.assertEqual(self.st.elixir, 1)
+        self.assertIn("вже повне", self.st.log)
+
+    def test_flash_has_no_crit_but_recoil(self):
+        self.tune(flash_min=35, flash_max=35, flash_self_damage=12, crit_chance=100, crit_multiplier=3)
+        self.st.flash = 1
+        self.st.save()
+        engine.process_action(self.st, self.g.settings, "flash", battle_mode=True)
+        self.assertEqual(self.st.dragon_life, 65)
+        self.assertEqual(self.st.life, 88)
+        self.assertNotIn("КРИТ", self.st.log)
+
+    def test_magic_sword_crit(self):
+        self.tune(magic_sword_min=12, magic_sword_max=12, magic_sword_crit_chance=100, crit_multiplier=2)
+        self.st.magic = 1
+        self.st.magic_sword = 1
+        self.st.save()
+        engine.process_action(self.st, self.g.settings, "magic_sword", battle_mode=True)
+        self.assertEqual(self.st.dragon_life, 76)
+
+    def test_default_economy_totals(self):
+        s = default_settings()
+        totals = {"wood": 0, "iron": 0, "gold": 0}
+        for row in s["qr"]:
+            totals[row["resource"]] += row["amount"]
+        self.assertEqual(totals, {"wood": 22, "iron": 22, "gold": 12})
+        prices = s["prices"]
+        self.assertEqual(prices["castle"], {"wood": 5})
+        self.assertEqual(prices["forge"], {"wood": 6, "iron": 5})
+        self.assertEqual(prices["magic"], {"wood": 5, "iron": 5, "gold": 6})
+        self.assertEqual(prices["flash"], {"wood": 2, "iron": 2, "gold": 2})
+
+    def test_battle_conf_handles_old_settings(self):
+        old = {"battle": {"player_hp": 100, "dragon_hp": 100, "sword_damage": 5, "elixir_heal": 100}}
+        b = engine.battle_conf(old)
+        self.assertEqual(b["sword_min"], 8)
+        self.assertEqual(b["dodge_chance"], 8)

@@ -3,6 +3,8 @@
 Правила перенесені з порту EME (park_adventures/views.py), але всі числа беруться
 з налаштувань групи (GameGroup.settings).
 """
+import random
+
 from django.utils import timezone
 
 from .models import (
@@ -101,14 +103,46 @@ def sanitize_settings(raw):
     out["requirements"] = req
 
     # --- бойові параметри
-    battle_raw = raw.get("battle", base["battle"])
+    battle_raw = raw.get("battle") or base["battle"]
     if not isinstance(battle_raw, dict):
         raise SettingsError("battle: потрібен об'єкт")
     battle = {}
     for k, dv in base["battle"].items():
-        lo = 1 if k in ("player_hp", "dragon_hp", "sword_clicks_limit") else 0
-        battle[k] = _int(battle_raw.get(k, dv), lo, 100000, f"battle.{k}")
+        if k.endswith("_chance"):
+            lo, hi = 0, 100
+        elif k == "crit_multiplier":
+            lo, hi = 1, 10
+        elif k in ("player_hp", "dragon_hp"):
+            lo, hi = 1, 100000
+        elif k == "sword_clicks_limit":
+            lo, hi = 1, 1000
+        else:
+            lo, hi = 0, 100000
+        battle[k] = _int(battle_raw.get(k, dv), lo, hi, f"battle.{k}")
+    # діапазони: якщо мінімум більший за максимум — міняємо місцями
+    for lo_k, hi_k in (("sword_min", "sword_max"), ("magic_sword_min", "magic_sword_max"),
+                       ("flash_min", "flash_max"), ("shield_min", "shield_max"),
+                       ("magic_shield_min", "magic_shield_max"), ("no_shield_min", "no_shield_max")):
+        if battle[lo_k] > battle[hi_k]:
+            battle[lo_k], battle[hi_k] = battle[hi_k], battle[lo_k]
     out["battle"] = battle
+    return out
+
+
+def battle_conf(settings):
+    """Бойові налаштування з підстановкою нових значень за замовчуванням (для старих груп).
+
+    Це робить рушій стійким до груп, які ще не перемігровано на нову схему.
+    """
+    base = default_settings()["battle"]
+    raw = settings.get("battle") or {}
+    out = {}
+    for k, dv in base.items():
+        v = raw.get(k, dv)
+        try:
+            out[k] = int(v)
+        except (TypeError, ValueError):
+            out[k] = dv
     return out
 
 
@@ -117,7 +151,7 @@ def qr_lookup(settings):
 
 
 def new_state_defaults(settings):
-    b = settings["battle"]
+    b = battle_conf(settings)
     return {"life": b["player_hp"], "dragon_life": b["dragon_hp"]}
 
 
@@ -186,56 +220,115 @@ def process_action(state, settings, action, battle_mode=False):
     return state
 
 
+def _roll(b, lo_key, hi_key):
+    lo, hi = b[lo_key], b[hi_key]
+    if hi < lo:
+        lo, hi = hi, lo
+    return random.randint(lo, hi) if hi > lo else lo
+
+
+def _chance(percent):
+    return percent > 0 and random.random() * 100 < percent
+
+
+def _dragon_turn(state, b):
+    """Дракон відповідає ударом. Спочатку щит (шанс відбити), потім ухилення, потім шкода з шансом криту."""
+    if state.magic_shield > 0:
+        block_p, lo_key, hi_key = b["magic_shield_block_chance"], "magic_shield_min", "magic_shield_max"
+        shield_name = "магічний щит"
+    elif state.shield > 0:
+        block_p, lo_key, hi_key = b["shield_block_chance"], "shield_min", "shield_max"
+        shield_name = "щит"
+    else:
+        block_p, lo_key, hi_key = 0, "no_shield_min", "no_shield_max"
+        shield_name = ""
+
+    if _chance(block_p):
+        _add_log(state, f"Дракон б'є — {shield_name} витримав удар!")
+        return
+    if _chance(b["dodge_chance"]):
+        _add_log(state, "Дракон б'є — ти ухилився!")
+        return
+
+    dmg = _roll(b, lo_key, hi_key)
+    crit = _chance(b["dragon_crit_chance"])
+    if crit:
+        dmg *= b["crit_multiplier"]
+    state.life = max(0, state.life - dmg)
+    _add_log(state, f"Дракон б'є: −{dmg}" + (" (КРИТ!)" if crit else "") + ".")
+
+
 def _battle(state, settings, action):
-    b = settings["battle"]
+    b = battle_conf(settings)
     state.log = ""
 
     if action == "flash":
         if state.flash <= 0:
             _add_log(state, "Немає спалахів у запасі.")
-        else:
-            state.dragon_life = max(0, state.dragon_life - b["flash_damage"])
-            state.life = max(0, state.life - b["flash_self_damage"])
-            state.flash -= 1
-            _add_log(state, "Спалах по дракону!")
+            state.save()
+            return state
+        dmg = _roll(b, "flash_min", "flash_max")
+        state.dragon_life = max(0, state.dragon_life - dmg)
+        recoil = b["flash_self_damage"]
+        state.life = max(0, state.life - recoil)
+        state.flash -= 1
+        _add_log(state, f"Спалах: −{dmg} дракону, віддача −{recoil} тобі.")
     elif action == "elixir":
         if state.elixir <= 0:
             _add_log(state, "Немає еліксиру в запасі.")
-        else:
-            state.life = max(0, b["elixir_heal"] - b["elixir_self_damage"])
-            state.elixir -= 1
-            _add_log(state, "Випив еліксир.")
+            state.save()
+            return state
+        if state.life >= b["player_hp"]:
+            _add_log(state, "Життя вже повне — еліксир не потрібен.")
+            state.save()
+            return state
+        healed = min(b["elixir_heal"], b["player_hp"] - state.life)
+        state.life += healed
+        state.elixir -= 1
+        _add_log(state, f"Випив еліксир: +{healed} життя.")
     elif action in ("sword", "magic_sword"):
         have = getattr(state, action)
         if have <= 0:
             _add_log(state, f"Немає в запасі: {_an(action)}.")
+            state.save()
+            return state
+        if action == "magic_sword":
+            dmg = _roll(b, "magic_sword_min", "magic_sword_max")
+            crit_chance = b["magic_sword_crit_chance"]
         else:
-            dmg = b["magic_sword_damage"] if action == "magic_sword" else b["sword_damage"]
-            state.dragon_life = max(0, state.dragon_life - dmg)
+            dmg = _roll(b, "sword_min", "sword_max")
+            crit_chance = b["crit_chance"]
+        crit = _chance(crit_chance)
+        if crit:
+            dmg *= b["crit_multiplier"]
+        state.dragon_life = max(0, state.dragon_life - dmg)
+        state.sword_clicks += 1
+        _add_log(state, f"Удар: {_an(action)} — −{dmg}" + (" КРИТ!" if crit else "") + ".")
+        if state.sword_clicks >= b["sword_clicks_limit"]:
+            setattr(state, action, have - 1)
+            state.sword_clicks = 0
+            _add_log(state, f"Зламався предмет: {_an(action)}!")
             if state.magic_shield > 0:
-                state.life = max(0, state.life - b["magic_shield_damage"])
+                state.magic_shield -= 1
+                _add_log(state, "Магічний щит зламався!")
             elif state.shield > 0:
-                state.life = max(0, state.life - b["shield_damage"])
-            else:
-                state.life = max(0, state.life - b["no_shield_damage"])
-            state.sword_clicks += 1
-            _add_log(state, f"Удар по дракону: {_an(action)} (−{dmg}).")
-            if state.sword_clicks >= b["sword_clicks_limit"]:
-                setattr(state, action, have - 1)
-                state.sword_clicks = 0
-                _add_log(state, f"Зламався предмет: {_an(action)}!")
-                if state.magic_shield > 0:
-                    state.magic_shield -= 1
-                    _add_log(state, "Магічний щит зламався!")
-                elif state.shield > 0:
-                    state.shield -= 1
-                    _add_log(state, "Щит зламався!")
+                state.shield -= 1
+                _add_log(state, "Щит зламався!")
     else:
         _add_log(state, "У бою можна використовувати лише предмети.")
+        state.save()
+        return state
 
     if state.dragon_life <= 0:
         reset_state(state, settings, "Перемога! Дракона переможено! 🎉")
-    elif state.life <= 0:
+        state.save()
+        return state
+
+    # дракон відповідає, якщо ще живий
+    if state.life > 0:
+        _dragon_turn(state, b)
+
+    if state.life <= 0:
         reset_state(state, settings, "Поразка… Спробуй ще!")
     state.save()
     return state

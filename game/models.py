@@ -14,12 +14,16 @@ PAID_ACTIONS = BUILDINGS + ITEMS
 
 
 def default_qr_map():
-    """QR-мапа за замовчуванням (з порту EME): коди wood_1..6, iron_1..6, gold_1..6 та короткі w/i/g."""
+    """QR-мапа за замовчуванням: wood_1..6 (+2), iron_1..6 (+2), gold_1..6 (+1) та бонусні коди w/i/g.
+
+    Економіка побудована так, щоб повний обхід усіх кодів один раз давав ~22 дерева, ~22 заліза
+    і ~12 золота: цього рівно вистачає на всі три будівлі й один-два бойові предмети.
+    """
     items = []
-    for res, short in (("wood", "w"), ("iron", "i"), ("gold", "g")):
+    for res, short, single, bonus in (("wood", "w", 2, 10), ("iron", "i", 2, 10), ("gold", "g", 1, 6)):
         for n in range(1, 7):
-            items.append({"code": f"{res}_{n}", "resource": res, "amount": 1})
-        items.append({"code": short, "resource": res, "amount": 100})
+            items.append({"code": f"{res}_{n}", "resource": res, "amount": single})
+        items.append({"code": short, "resource": res, "amount": bonus})
     return items
 
 
@@ -28,15 +32,17 @@ def default_settings():
         "cooldown_seconds": 60,
         "qr": default_qr_map(),
         "prices": {
-            "castle": {"wood": 2},
-            "forge": {"wood": 2, "iron": 2},
-            "magic": {"wood": 1, "iron": 1, "gold": 2},
-            "shield": {"wood": 1, "iron": 1},
-            "magic_shield": {"wood": 1, "iron": 1, "gold": 2},
-            "sword": {"wood": 1, "iron": 1},
-            "magic_sword": {"wood": 1, "iron": 1, "gold": 2},
-            "elixir": {"gold": 3},
-            "flash": {"wood": 2, "iron": 1, "gold": 1},
+            # будівлі — три етапи, кожен дорожчий і потребує нових ресурсів
+            "castle": {"wood": 5},
+            "forge": {"wood": 6, "iron": 5},
+            "magic": {"wood": 5, "iron": 5, "gold": 6},
+            # бойові предмети
+            "shield": {"wood": 2, "iron": 3},
+            "magic_shield": {"wood": 2, "iron": 2, "gold": 3},
+            "sword": {"wood": 3, "iron": 2},
+            "magic_sword": {"wood": 2, "iron": 3, "gold": 3},
+            "elixir": {"gold": 4},
+            "flash": {"wood": 2, "iron": 2, "gold": 2},
         },
         "requirements": {
             "castle": [],
@@ -52,15 +58,20 @@ def default_settings():
         "battle": {
             "player_hp": 100,
             "dragon_hp": 100,
-            "sword_damage": 5,
-            "magic_sword_damage": 10,
-            "flash_damage": 20,
-            "flash_self_damage": 20,
-            "elixir_heal": 100,
-            "elixir_self_damage": 20,
-            "shield_damage": 15,
-            "magic_shield_damage": 10,
-            "no_shield_damage": 20,
+            # зброя: діапазон шкоди + шанс криту (у відсотках); крит множиться на crit_multiplier
+            "sword_min": 8, "sword_max": 12, "crit_chance": 15,
+            "magic_sword_min": 12, "magic_sword_max": 17, "magic_sword_crit_chance": 25,
+            "flash_min": 30, "flash_max": 40, "flash_self_damage": 12,
+            "elixir_heal": 45,
+            # захист: скільки шкоди проходить, якщо щит не відбив удар
+            "shield_min": 9, "shield_max": 13, "shield_block_chance": 18,
+            "magic_shield_min": 6, "magic_shield_max": 9, "magic_shield_block_chance": 32,
+            "no_shield_min": 13, "no_shield_max": 19,
+            # удача
+            "crit_multiplier": 2,
+            "dragon_crit_chance": 10,
+            "dodge_chance": 8,
+            # зношуваність мечів (після N ударів меч і щит ламаються)
             "sword_clicks_limit": 10,
         },
     }
