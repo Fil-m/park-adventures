@@ -1,5 +1,5 @@
 <template>
-  <div class="park-adventures-wrapper" :class="backgroundClass">
+  <div class="park-adventures-wrapper" :class="[backgroundClass, { 'pa-sheet-open': scannerOpen }]">
     <div class="pa-shell">
 
       <!-- TOP: resources -->
@@ -81,7 +81,7 @@
       </div>
 
       <!-- BOTTOM: info, goal, scanner -->
-      <div class="pa-bottom">
+      <div class="pa-bottom" v-show="!scannerOpen">
         <div class="pa-log">{{ player.log || 'Ласкаво просимо в парк! 🐉' }}</div>
 
         <div class="pa-goal" v-if="goal">
@@ -98,17 +98,17 @@
 
     </div>
 
-    <!-- SCANNER OVERLAY -->
-    <div v-if="scannerOpen" class="pa-scan-overlay">
-      <div class="pa-scan-head">
-        <span class="pa-scan-title">Сканер QR</span>
-        <button class="pa-scan-close" @click="closeScanner" aria-label="Закрити">✕</button>
-      </div>
+    <!-- СКАНЕР: слайд знизу -->
+    <transition name="pa-sheet">
+      <div v-if="scannerOpen" class="pa-sheet"
+           @touchstart.passive="sheetTouchStart" @touchend.passive="sheetTouchEnd">
+        <button type="button" class="pa-sheet-handle" @click="closeScanner" aria-label="Згорнути сканер">
+          <span></span>
+        </button>
 
-      <!-- поле опису над сканом: що знайдено / скільки чекати / що робити -->
-      <div class="pa-log pa-scan-info">{{ scanInfo }}</div>
+        <!-- поле опису над сканом: що знайдено / скільки чекати -->
+        <div class="pa-log pa-scan-info">{{ scanInfo }}</div>
 
-      <div class="pa-scan-body">
         <div class="pa-video" :class="{ 'is-ready': lastFound, 'is-error': cameraError }">
           <video ref="qrVideo" playsinline autoplay muted></video>
           <canvas ref="qrCanvas" style="display: none;"></canvas>
@@ -133,25 +133,12 @@
           <div v-if="lastFound" class="pa-found">✅ {{ lastFound }}</div>
         </div>
 
-        <div class="pa-manual">
-          <button type="button" class="pa-linkbtn" @click="showManual = !showManual">
-            {{ showManual ? 'Сховати ручний ввід' : 'Ввести код вручну' }}
-          </button>
-          <div v-if="showManual" class="d-flex gap-2 mt-1">
-            <input class="form-control" v-model.trim="manualCode" placeholder="напр. w або wood_1" autocomplete="off"
-                   autocapitalize="characters" @keyup.enter="submitManual">
-            <button type="button" class="btn btn-primary px-3" @click="submitManual" :disabled="!manualCode || loading">Ввести</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="pa-scan-foot">
         <button id="send-qrcode" class="pa-send" @click="scanQR" :disabled="loading || !lastFound">
           <span v-if="loading" class="spinner-border spinner-border-sm me-2"></span>
           Отримати ресурс!
         </button>
       </div>
-    </div>
+    </transition>
   </div>
 </template>
 
@@ -181,8 +168,6 @@ export default {
             cameraActive: false,
             cameraError: '',
             scannerOpen: false,
-            showManual: false,
-            manualCode: '',
             life_max: 100,
             dragon_max: 100
         }
@@ -222,7 +207,7 @@ export default {
         scanInfo() {
             if (this.lastFound) return 'Знайдено код: ' + this.lastFound + ' — натисни «Отримати ресурс!»';
             if (this.player.log) return this.player.log;
-            if (this.cameraError) return 'Камера недоступна — введи код вручну';
+            if (this.cameraError) return 'Камера недоступна — перевір дозвіл на камеру';
             return 'Наведи камеру на QR-код ресурсу';
         },
         backgroundClass() {
@@ -298,13 +283,6 @@ export default {
                 this.loading = false;
             }
         },
-        submitManual() {
-            if (!this.manualCode.trim()) return;
-            this.lastFound = this.manualCode.trim();
-            this.manualCode = '';
-            this.showManual = false;
-            this.scanQR();
-        },
         async scanQR() {
             if (!this.lastFound.trim()) return;
             const codeToProcess = this.lastFound.trim();
@@ -327,6 +305,15 @@ export default {
                 this.lastFound = '';
                 this.loading = false;
             }
+        },
+        sheetTouchStart(e) {
+            this._touchY = e.touches && e.touches.length ? e.touches[0].clientY : null;
+        },
+        sheetTouchEnd(e) {
+            if (this._touchY == null) return;
+            const y = e.changedTouches && e.changedTouches.length ? e.changedTouches[0].clientY : this._touchY;
+            if (y - this._touchY > 70) this.closeScanner();
+            this._touchY = null;
         },
         openScanner() {
             this.scannerOpen = true;
@@ -360,7 +347,6 @@ export default {
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
                 this.cameraError = "Браузер не підтримує доступ до камери.";
                 this.cameraSupported = false;
-                this.showManual = true;
                 return;
             }
 
@@ -379,7 +365,6 @@ export default {
                 .catch(err => {
                     console.error("Camera error:", err);
                     this.cameraSupported = false;
-                    this.showManual = true;
                     if (err.name === 'NotAllowedError') {
                         this.cameraError = "Доступ до камери заборонено користувачем.";
                     } else if (err.name === 'NotFoundError') {
@@ -431,6 +416,7 @@ export default {
 .park-adventures-wrapper {
     --pad-x: clamp(10px, 3vw, 18px);
     --green: #4ca528;
+    --sheet-h: clamp(300px, 46dvh, 64dvh);
     position: relative;
     width: 100%;
     min-height: 100vh;
@@ -440,6 +426,7 @@ export default {
     color: #fff;
     font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
     background: #0c1220 url(/static/images/background.png) center/cover no-repeat;
+    transition: background-size 0.28s ease;
     overflow-x: hidden;
 }
 
@@ -599,12 +586,12 @@ export default {
 .pa-build::before {
     content: '';
     position: absolute;
-    left: 8%;
-    right: 8%;
-    bottom: -3%;
-    height: 12%;
+    left: 10%;
+    right: 10%;
+    bottom: -4%;
+    height: 14%;
     border-radius: 50%;
-    background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0) 70%);
+    background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.65) 0%, rgba(0, 0, 0, 0) 72%);
 }
 .pa-build:active { transform: scale(0.95); }
 .pa-build-img {
@@ -706,52 +693,60 @@ export default {
     -webkit-tap-highlight-color: transparent;
 }
 .pa-scan-toggle:active { transform: scale(0.97); }
+.pa-sheet .pa-send { flex: none; }
 
-.pa-scan-overlay {
+/* ---------- scanner sheet (слайд знизу) ---------- */
+.pa-scan-info { flex: none; min-height: 44px; }
+.pa-shell { transition: padding-bottom 0.28s ease; }
+.park-adventures-wrapper.pa-sheet-open .pa-shell {
+    padding-bottom: calc(var(--sheet-h) + 10px);
+}
+/* коли сканер відкритий — сцена ближче, щоб будівля лишалась на траві */
+.park-adventures-wrapper.pa-sheet-open {
+    background-size: auto 150%;
+    background-position: center bottom;
+}
+.pa-sheet {
     position: fixed;
-    inset: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
     z-index: 1000;
+    height: var(--sheet-h);
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: max(10px, env(safe-area-inset-top)) 14px max(10px, env(safe-area-inset-bottom));
-    background: #070b12;
+    padding: 0 14px max(10px, env(safe-area-inset-bottom));
+    background: linear-gradient(180deg, #0e1728 0%, #070b13 100%);
+    border-radius: 20px 20px 0 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: 0 -12px 30px rgba(0, 0, 0, 0.55);
     overflow: hidden;
 }
-.pa-scan-head {
+.pa-sheet-handle {
     flex: none;
+    width: 100%;
+    height: 32px;
+    padding: 0;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-}
-.pa-scan-title { font-weight: 800; font-size: 16px; }
-.pa-scan-info { flex: none; min-height: 44px; }
-.pa-scan-close {
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
-    background: rgba(255, 255, 255, 0.1);
-    border: 1px solid rgba(255, 255, 255, 0.35);
-    color: #fff;
-    font-size: 20px;
-    line-height: 1;
-    display: grid;
-    place-items: center;
+    justify-content: center;
+    background: none;
+    border: none;
     -webkit-tap-highlight-color: transparent;
 }
-.pa-scan-body {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+.pa-sheet-handle span {
+    width: 46px;
+    height: 5px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.5);
 }
-.pa-scan-foot { flex: none; }
+.pa-sheet-enter-active, .pa-sheet-leave-active { transition: transform 0.28s ease; }
+.pa-sheet-enter-from, .pa-sheet-leave-to { transform: translateY(100%); }
 .pa-video {
     position: relative;
     flex: 1 1 auto;
-    min-height: 110px;
+    min-height: 96px;
     width: 100%;
     overflow: hidden;
     border-radius: 16px;
@@ -762,9 +757,6 @@ export default {
 .pa-video video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .pa-video.is-ready { border-color: var(--green); box-shadow: 0 0 15px rgba(76, 165, 40, 0.45); }
 .pa-video.is-error {
-    flex: 0 0 auto;
-    height: 132px;
-    min-height: 0;
     border-color: rgba(255, 98, 98, 0.7);
     box-shadow: none;
     background: #140a0a;
@@ -802,14 +794,6 @@ export default {
     font-size: clamp(14px, 4.2vw, 18px);
     word-break: break-all;
 }
-.pa-hint {
-    margin-top: 2px;
-    text-align: center;
-    font-size: 13px;
-    color: #fff;
-    opacity: 0.95;
-    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
-}
 .pa-btn {
     display: inline-flex;
     align-items: center;
@@ -823,20 +807,6 @@ export default {
 }
 .pa-btn-ghost { background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.45); color: #fff; }
 .pa-btn-warn { background: #ffc107; border: none; color: #1b1b1b; }
-.pa-linkbtn {
-    display: block;
-    margin: 0 auto;
-    padding: 4px 12px;
-    min-height: 40px;
-    background: none;
-    border: none;
-    color: #fff;
-    font-weight: 600;
-    font-size: 13px;
-    text-decoration: underline;
-    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
-}
-.pa-manual { text-align: center; }
 .pa-send {
     width: 100%;
     min-height: 54px;
