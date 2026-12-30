@@ -32,17 +32,19 @@ def default_settings():
         "cooldown_seconds": 60,
         "qr": default_qr_map(),
         "prices": {
-            # будівлі — три етапи; ціни підібрані під темп збору (див. docs/balance-report.html)
-            "castle": {"wood": 10},
-            "forge": {"wood": 10, "iron": 8},
-            "magic": {"wood": 8, "iron": 8, "gold": 8},
+            # будівлі — три етапи. Ціни розраховані з урахуванням ПОШУКУ кодів (діти не знають,
+            # де вони лежать) і 3–6 кодів на ресурс: повний шлях одного гравця — ~30 сканів.
+            # Деталі й симуляції: docs/balance-report.html
+            "castle": {"wood": 4},
+            "forge": {"wood": 4, "iron": 3},
+            "magic": {"wood": 3, "iron": 3, "gold": 3},
             # бойові предмети
-            "shield": {"wood": 5, "iron": 6},
-            "magic_shield": {"wood": 5, "iron": 5, "gold": 6},
-            "sword": {"wood": 8, "iron": 5},
-            "magic_sword": {"wood": 6, "iron": 6, "gold": 6},
-            "elixir": {"gold": 5},
-            "flash": {"wood": 5, "iron": 5, "gold": 5},
+            "shield": {"wood": 2, "iron": 2},
+            "magic_shield": {"wood": 2, "iron": 2, "gold": 2},
+            "sword": {"wood": 3, "iron": 2},
+            "magic_sword": {"wood": 2, "iron": 2, "gold": 2},
+            "elixir": {"gold": 2},
+            "flash": {"wood": 2, "iron": 2, "gold": 2},
         },
         "requirements": {
             "castle": [],

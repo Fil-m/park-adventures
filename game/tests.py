@@ -47,7 +47,7 @@ class EngineTests(TestCase):
         self.assertEqual(st.wood, 8)
 
     def test_build_and_costs(self):
-        self.state.wood = 10
+        self.state.wood = 4
         self.state.save()
         engine.process_action(self.state, self.group.settings, "castle")
         self.assertEqual(self.state.castle, 1)
@@ -443,10 +443,10 @@ class BattleLuckTests(TestCase):
         self.assertEqual(totals, {"wood": 6, "iron": 6, "gold": 6})
         self.assertEqual(len(s["qr"]), 18)          # по 6 кодів на ресурс, без бонусних
         prices = s["prices"]
-        self.assertEqual(prices["castle"], {"wood": 10})
-        self.assertEqual(prices["forge"], {"wood": 10, "iron": 8})
-        self.assertEqual(prices["magic"], {"wood": 8, "iron": 8, "gold": 8})
-        self.assertEqual(prices["flash"], {"wood": 5, "iron": 5, "gold": 5})
+        self.assertEqual(prices["castle"], {"wood": 4})
+        self.assertEqual(prices["forge"], {"wood": 4, "iron": 3})
+        self.assertEqual(prices["magic"], {"wood": 3, "iron": 3, "gold": 3})
+        self.assertEqual(prices["flash"], {"wood": 2, "iron": 2, "gold": 2})
 
     def test_battle_conf_handles_old_settings(self):
         old = {"battle": {"player_hp": 100, "dragon_hp": 100, "sword_damage": 5, "elixir_heal": 100}}
