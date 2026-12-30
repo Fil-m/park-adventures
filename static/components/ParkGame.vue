@@ -19,8 +19,9 @@
           </div>
         </div>
         <button class="pa-mode" :class="{ 'is-on': battleMode }" :aria-pressed="battleMode"
+                :aria-label="battleMode ? 'Перемкнути на будівництво' : 'Перемкнути на бій'"
                 @click="battleMode = !battleMode">
-          {{ battleMode ? '⚔ Бій' : '🛠 Будівництво' }}
+          {{ battleMode ? '🛠 Будівництво' : '⚔ Бій' }}
         </button>
       </div>
 
@@ -104,6 +105,9 @@
         <button class="pa-scan-close" @click="closeScanner" aria-label="Закрити">✕</button>
       </div>
 
+      <!-- поле опису над сканом: що знайдено / скільки чекати / що робити -->
+      <div class="pa-log pa-scan-info">{{ scanInfo }}</div>
+
       <div class="pa-scan-body">
         <div class="pa-video" :class="{ 'is-ready': lastFound, 'is-error': cameraError }">
           <video ref="qrVideo" playsinline autoplay muted></video>
@@ -127,12 +131,6 @@
           </div>
 
           <div v-if="lastFound" class="pa-found">✅ {{ lastFound }}</div>
-        </div>
-
-        <div class="pa-hint">
-          <template v-if="cameraError">Камера недоступна — введи код вручну</template>
-          <template v-else-if="lastFound">Код знайдено — натисни «Отримати ресурс!»</template>
-          <template v-else>Наведи камеру на QR-код ресурсу</template>
         </div>
 
         <div class="pa-manual">
@@ -220,6 +218,12 @@ export default {
                 missing: missing.join(', '),
                 ok: missing.length === 0
             };
+        },
+        scanInfo() {
+            if (this.lastFound) return 'Знайдено код: ' + this.lastFound + ' — натисни «Отримати ресурс!»';
+            if (this.player.log) return this.player.log;
+            if (this.cameraError) return 'Камера недоступна — введи код вручну';
+            return 'Наведи камеру на QR-код ресурсу';
         },
         backgroundClass() {
             if (this.player.dragon_life <= 0) return 'won_view';
@@ -532,7 +536,7 @@ export default {
     filter: none;
 }
 .pa-mode {
-    min-height: 40px;
+    min-height: 44px;
     padding: 6px 4px;
     background: none;
     border: none;
@@ -722,6 +726,7 @@ export default {
     gap: 10px;
 }
 .pa-scan-title { font-weight: 800; font-size: 16px; }
+.pa-scan-info { flex: none; min-height: 44px; }
 .pa-scan-close {
     width: 44px;
     height: 44px;
