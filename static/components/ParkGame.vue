@@ -1,5 +1,18 @@
 <template>
   <div class="park-adventures-wrapper" :class="backgroundClass">
+
+    <!-- СЦЕНА: побудовані будівлі стоять на траві; привид наступної будівлі — кнопка -->
+    <div class="pa-scene">
+      <div v-if="player.castle > 0" class="pa-sprite sprite-castle" title="Замок"></div>
+      <div v-if="player.forge > 0" class="pa-sprite sprite-forge" title="Кузня"></div>
+      <div v-if="player.magic > 0" class="pa-sprite sprite-magic" title="Магія"></div>
+      <button v-if="nextBuild" class="pa-sprite is-ghost" :class="['sprite-' + nextBuild, { 'is-missing': goal && !goal.ok }]"
+              @click="doAction(nextBuild)" :aria-label="'Збудувати: ' + (goal ? goal.name : nextBuild)">
+        <span class="pa-ghost-plus">＋</span>
+        <span class="pa-ghost-label">{{ goal && goal.ok ? 'Будувати' : 'Бракує' }}</span>
+      </button>
+    </div>
+
     <div class="pa-shell">
 
       <!-- TOP: resources -->
@@ -39,11 +52,6 @@
 
       <!-- FIELD: building / arsenal right on the picture -->
       <div class="pa-field" :class="{ 'has-arsenal': showArsenal }">
-        <button v-if="nextBuild" class="pa-build" @click="doAction(nextBuild)"
-                :aria-label="'Збудувати: ' + (goal ? goal.name : nextBuild)">
-          <span class="pa-build-img" :class="'icon-build-' + nextBuild"></span>
-        </button>
-
         <div class="pa-arsenal" v-if="showArsenal">
           <button class="pa-tool" :class="{ 'is-empty': player.shield <= 0 }" title="Щит"
                   @click="doMainAction('shield')">
@@ -142,6 +150,15 @@
         </button>
       </div>
     </transition>
+
+    <!-- ЕКРАН РЕЗУЛЬТАТУ: перемога / поразка -->
+    <div v-if="result" class="pa-result" :class="'is-' + result">
+      <div class="pa-result-inner">
+        <div class="pa-result-title">{{ result === 'win' ? 'Перемога!' : 'Поразка' }}</div>
+        <div class="pa-result-sub">{{ result === 'win' ? 'Дракона переможено 🎉' : 'Спробуй ще — у тебе вийде!' }}</div>
+        <button class="pa-result-btn" @click="dismissResult">{{ result === 'win' ? 'Грати ще' : 'Ще раз' }}</button>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -173,7 +190,9 @@ export default {
             cameraError: '',
             scannerOpen: false,
             life_max: 100,
-            dragon_max: 100
+            dragon_max: 100,
+            result: null,
+            resultFor: ''
         }
     },
     computed: {
@@ -215,11 +234,7 @@ export default {
             return 'Наведи камеру на QR-код ресурсу';
         },
         backgroundClass() {
-            if (this.player.dragon_life <= 0) return 'won_view';
             if (this.battleMode) return 'fight_view';
-            if (this.player.magic > 0) return 'magic_view';
-            if (this.player.forge > 0) return 'forge_view';
-            if (this.player.castle > 0) return 'castle_view';
             return '';
         },
         isSecure() {
@@ -238,6 +253,17 @@ export default {
             this.player = data;
             if (data.life_max) this.life_max = data.life_max;
             if (data.dragon_max) this.dragon_max = data.dragon_max;
+            const log = data.log || '';
+            if (!this.result && log && log !== this.resultFor) {
+                if (log.indexOf('Перемога') !== -1) {
+                    this.result = 'win'; this.resultFor = log; this.battleMode = false;
+                } else if (log.indexOf('Поразка') !== -1) {
+                    this.result = 'lose'; this.resultFor = log; this.battleMode = false;
+                }
+            }
+        },
+        dismissResult() {
+            this.result = null;
         },
         async fetchStatus() {
             try {
@@ -472,14 +498,86 @@ export default {
 }
 
 .park-adventures-wrapper.fight_view { background-image: url(/static/images/fight_bcgrd.png); }
-.park-adventures-wrapper.castle_view { background-image: url(/static/images/castle.png); }
-.park-adventures-wrapper.forge_view { background-image: url(/static/images/forge_view.png); }
-.park-adventures-wrapper.magic_view { background-image: url(/static/images/magic_view.png); }
-.park-adventures-wrapper.won_view { background-image: url(/static/images/won.jpg); }
+
+/* ---------- СЦЕНА: спрайти будівель на траві ---------- */
+.pa-scene {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+}
+.pa-sprite {
+    position: absolute;
+    bottom: 24%;
+    width: clamp(92px, 28vw, 150px);
+    aspect-ratio: 1 / 1;
+    transform: translateX(-50%);
+    background-position: center bottom;
+    background-repeat: no-repeat;
+    background-size: contain;
+    filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.45));
+    animation: spr-pop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1);
+    pointer-events: auto;
+    -webkit-tap-highlight-color: transparent;
+}
+.sprite-castle { left: 50%; background-image: url(/static/images/build_castle.png); }
+.sprite-forge { left: 22%; background-image: url(/static/images/build_forge.png); }
+.sprite-magic { left: 78%; background-image: url(/static/images/build_magic.png); }
+
+.pa-sprite.is-ghost {
+    padding: 0;
+    border: none;
+    background-color: transparent;
+    opacity: 0.72;
+    animation: ghost-pulse 1.6s ease-in-out infinite alternate;
+    filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.4)) saturate(0.9);
+}
+.pa-sprite.is-ghost.is-missing { opacity: 0.55; }
+.pa-ghost-plus {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.62);
+    border: 2px solid rgba(255, 255, 255, 0.85);
+    color: #fff;
+    font-size: 26px;
+    font-weight: 800;
+    line-height: 1;
+}
+.pa-ghost-label {
+    position: absolute;
+    left: 50%;
+    bottom: -6px;
+    transform: translate(-50%, 100%);
+    white-space: nowrap;
+    padding: 2px 10px;
+    border-radius: 99px;
+    background: rgba(0, 0, 0, 0.72);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 800;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+@keyframes spr-pop {
+    from { opacity: 0; transform: translateX(-50%) scale(0.7) translateY(10px); }
+    to { opacity: 1; transform: translateX(-50%) scale(1) translateY(0); }
+}
+@keyframes ghost-pulse {
+    from { transform: translateX(-50%) scale(1); }
+    to { transform: translateX(-50%) scale(1.045); }
+}
 
 .pa-shell {
     position: relative;
     z-index: 1;
+    pointer-events: none;
     width: 100%;
     max-width: 560px;
     margin: 0 auto;
@@ -489,6 +587,8 @@ export default {
     gap: 4px;
     flex: 1;
 }
+
+.pa-shell button { pointer-events: auto; }
 
 /* ---------- icons ---------- */
 .icon-wood, .icon-iron, .icon-gold, .icon-heart, .icon-dragon,
@@ -600,40 +700,6 @@ export default {
     align-items: flex-end;
     justify-content: center;
     padding-bottom: 2px;
-}
-.pa-build {
-    position: relative;
-    flex: none;
-    width: min(44vw, 210px);
-    aspect-ratio: 1 / 1;
-    padding: 0;
-    background: none;
-    border: none;
-    -webkit-tap-highlight-color: transparent;
-}
-.pa-build::before {
-    content: '';
-    position: absolute;
-    left: 10%;
-    right: 10%;
-    bottom: -4%;
-    height: 14%;
-    border-radius: 50%;
-    background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.65) 0%, rgba(0, 0, 0, 0) 72%);
-}
-.pa-build:active { transform: scale(0.95); }
-.pa-build-img {
-    position: relative;
-    filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45));
-    animation: pa-pulse 1.8s ease-in-out infinite alternate;
-}
-.pa-field.has-arsenal .pa-build {
-    width: min(38vw, 180px);
-    margin-right: 22vw;
-}
-@keyframes pa-pulse {
-    from { transform: scale(1); }
-    to { transform: scale(1.035); }
 }
 
 .pa-arsenal {
@@ -850,6 +916,56 @@ export default {
 }
 .pa-send:disabled { opacity: 0.55; box-shadow: none; }
 .pa-send:active:not(:disabled) { transform: translateY(1px); }
+
+/* ---------- екран результату ---------- */
+.pa-result {
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    text-align: center;
+    background: #0b1020 url(/static/images/won_view.png) center / cover no-repeat;
+}
+.pa-result.is-lose { background-image: url(/static/images/fight_bcgrd.png); }
+.pa-result::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.15) 0%, rgba(0, 0, 0, 0.6) 100%),
+                linear-gradient(180deg, rgba(0, 0, 0, 0.25), rgba(0, 0, 0, 0.72));
+    pointer-events: none;
+}
+.pa-result-inner { position: relative; z-index: 1; width: 100%; max-width: 420px; }
+.pa-result-title {
+    font-size: clamp(34px, 11vw, 58px);
+    font-weight: 900;
+    line-height: 1.05;
+    text-shadow: 0 4px 18px rgba(0, 0, 0, 0.85);
+}
+.pa-result.is-win .pa-result-title { color: #ffd166; }
+.pa-result.is-lose .pa-result-title { color: #ff8b8b; }
+.pa-result-sub {
+    margin: 8px 0 22px;
+    font-size: clamp(15px, 4.4vw, 20px);
+    font-weight: 600;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+}
+.pa-result-btn {
+    min-height: 54px;
+    padding: 10px 36px;
+    border: none;
+    border-radius: 99px;
+    background: linear-gradient(180deg, #2f9e44, #237a33);
+    color: #fff;
+    font-weight: 900;
+    font-size: 18px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    -webkit-tap-highlight-color: transparent;
+}
+.pa-result-btn:active { transform: translateY(1px); }
 
 @media (min-width: 760px) {
     .pa-shell { max-width: 640px; }
