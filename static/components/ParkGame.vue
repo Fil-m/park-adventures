@@ -192,7 +192,9 @@ export default {
             life_max: 100,
             dragon_max: 100,
             result: null,
-            resultFor: ''
+            resultFor: '',
+            initialized: false,
+            pendingAction: false
         }
     },
     computed: {
@@ -250,16 +252,25 @@ export default {
             return m ? { 'X-CSRFToken': m[1] } : {};
         },
         applyState(data) {
+            const prevLog = this.player.log || '';
             this.player = data;
             if (data.life_max) this.life_max = data.life_max;
             if (data.dragon_max) this.dragon_max = data.dragon_max;
             const log = data.log || '';
-            if (!this.result && log && log !== this.resultFor) {
-                if (log.indexOf('Перемога') !== -1) {
-                    this.result = 'win'; this.resultFor = log; this.battleMode = false;
-                } else if (log.indexOf('Поразка') !== -1) {
-                    this.result = 'lose'; this.resultFor = log; this.battleMode = false;
-                }
+            if (!this.initialized) {
+                // перше завантаження: не показуємо екран результату зі старого логу
+                this.initialized = true;
+                this.resultFor = log;
+                return;
+            }
+            if (this.result || !log || log === this.resultFor) return;
+            const acted = this.pendingAction;
+            const isWin = log.indexOf('Перемога') !== -1 && (acted || prevLog.indexOf('Перемога') === -1);
+            const isLose = log.indexOf('Поразка') !== -1 && (acted || prevLog.indexOf('Поразка') === -1);
+            if (isWin) {
+                this.result = 'win'; this.resultFor = log; this.battleMode = false;
+            } else if (isLose) {
+                this.result = 'lose'; this.resultFor = log; this.battleMode = false;
             }
         },
         dismissResult() {
@@ -277,6 +288,7 @@ export default {
         },
         async doAction(actionName) {
             this.loading = true;
+            this.pendingAction = true;
             try {
                 const res = await fetch(`/api/groups/${this.groupId}/action/`, {
                     method: 'POST',
@@ -294,10 +306,12 @@ export default {
                 console.error(e);
             } finally {
                 this.loading = false;
+                this.pendingAction = false;
             }
         },
         async doMainAction(actionName) {
             this.loading = true;
+            this.pendingAction = true;
             try {
                 const res = await fetch(`/api/groups/${this.groupId}/action/`, {
                     method: 'POST',
@@ -311,6 +325,7 @@ export default {
                 console.error(e);
             } finally {
                 this.loading = false;
+                this.pendingAction = false;
             }
         },
         async scanQR() {

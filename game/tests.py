@@ -25,7 +25,7 @@ class EngineTests(TestCase):
     def test_qr_and_group_cooldown(self):
         st, code = engine.process_qr(self.group, self.mem, "wood_1")
         self.assertEqual(code, 200)
-        self.assertEqual(st.wood, 2)
+        self.assertEqual(st.wood, 1)
         # інший гравець тієї ж групи одразу сканує той самий код — кулдаун спільний
         p2 = make_user("player2")
         m2 = Membership.objects.create(group=self.group, user=p2)
@@ -33,22 +33,21 @@ class EngineTests(TestCase):
         self.assertEqual(code2, 429)
         self.assertEqual(st2.wood, 0)
 
-    def test_short_code_amount_configurable(self):
-        # за замовчуванням w = +100; змінюємо на 7 — і працює 7
-        st, code = engine.process_qr(self.group, self.mem, "w")
+    def test_custom_short_code(self):
+        # модератор може додати свій короткий код; його кількість працює як задано
+        st, code = engine.process_qr(self.group, self.mem, "wood_1")
         self.assertEqual(code, 200)
-        self.assertEqual(st.wood, 10)
+        self.assertEqual(st.wood, 1)
         s = default_settings()
-        s["qr"] = [r for r in s["qr"] if r["code"] != "w"] + [{"code": "w", "resource": "wood", "amount": 7}]
+        s["qr"] = s["qr"] + [{"code": "w", "resource": "wood", "amount": 7}]
         self.group.settings = engine.sanitize_settings(s)
         self.group.save()
-        ScanCooldown.objects.all().delete()
         st, code = engine.process_qr(self.group, self.mem, "w")
         self.assertEqual(code, 200)
-        self.assertEqual(st.wood, 17)
+        self.assertEqual(st.wood, 8)
 
     def test_build_and_costs(self):
-        self.state.wood = 5
+        self.state.wood = 10
         self.state.save()
         engine.process_action(self.state, self.group.settings, "castle")
         self.assertEqual(self.state.castle, 1)
@@ -124,13 +123,13 @@ class ApiFlowTests(TestCase):
         self.assertEqual(r.json()["wood"], 0)
         r = c.post(f"/api/groups/{gid}/qr/", {"resource_input": "wood_1"}, content_type="application/json")
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.json()["wood"], 2)
+        self.assertEqual(r.json()["wood"], 1)
 
         # налаштування: ціна замку 1 дерево + кулдаун 1 сек
         c.force_login(self.moder)
         r = c.get(f"/api/moderator/groups/{gid}/")
         settings = r.json()["settings"]
-        settings["prices"]["castle"] = {"wood": 2}
+        settings["prices"]["castle"] = {"wood": 1}
         settings["cooldown_seconds"] = 1
         r = c.put(f"/api/moderator/groups/{gid}/settings/", {"settings": settings}, content_type="application/json")
         self.assertEqual(r.status_code, 200)
@@ -441,12 +440,13 @@ class BattleLuckTests(TestCase):
         totals = {"wood": 0, "iron": 0, "gold": 0}
         for row in s["qr"]:
             totals[row["resource"]] += row["amount"]
-        self.assertEqual(totals, {"wood": 22, "iron": 22, "gold": 12})
+        self.assertEqual(totals, {"wood": 6, "iron": 6, "gold": 6})
+        self.assertEqual(len(s["qr"]), 18)          # по 6 кодів на ресурс, без бонусних
         prices = s["prices"]
-        self.assertEqual(prices["castle"], {"wood": 5})
-        self.assertEqual(prices["forge"], {"wood": 6, "iron": 5})
-        self.assertEqual(prices["magic"], {"wood": 5, "iron": 5, "gold": 6})
-        self.assertEqual(prices["flash"], {"wood": 2, "iron": 2, "gold": 2})
+        self.assertEqual(prices["castle"], {"wood": 10})
+        self.assertEqual(prices["forge"], {"wood": 10, "iron": 8})
+        self.assertEqual(prices["magic"], {"wood": 8, "iron": 8, "gold": 8})
+        self.assertEqual(prices["flash"], {"wood": 5, "iron": 5, "gold": 5})
 
     def test_battle_conf_handles_old_settings(self):
         old = {"battle": {"player_hp": 100, "dragon_hp": 100, "sword_damage": 5, "elixir_heal": 100}}

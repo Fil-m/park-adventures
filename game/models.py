@@ -14,16 +14,16 @@ PAID_ACTIONS = BUILDINGS + ITEMS
 
 
 def default_qr_map():
-    """QR-мапа за замовчуванням: wood_1..6 (+2), iron_1..6 (+2), gold_1..6 (+1) та бонусні коди w/i/g.
+    """QR-мапа за замовчуванням: по 6 кодів на ресурс (wood_1..6, iron_1..6, gold_1..6), кожен дає +1.
 
-    Економіка побудована так, щоб повний обхід усіх кодів один раз давав ~22 дерева, ~22 заліза
-    і ~12 золота: цього рівно вистачає на всі три будівлі й один-два бойові предмети.
+    Ресурси не одноразові: після скану код на 60 с недоступний для всієї групи (ScanCooldown),
+    тому діти бігають між кодами (3–7 м) і цикл руху = темп збору. Економіка в цінах розрахована
+    на гру 30–45 хв (див. docs/balance-report.html).
     """
     items = []
-    for res, short, single, bonus in (("wood", "w", 2, 10), ("iron", "i", 2, 10), ("gold", "g", 1, 6)):
+    for res in ("wood", "iron", "gold"):
         for n in range(1, 7):
-            items.append({"code": f"{res}_{n}", "resource": res, "amount": single})
-        items.append({"code": short, "resource": res, "amount": bonus})
+            items.append({"code": f"{res}_{n}", "resource": res, "amount": 1})
     return items
 
 
@@ -32,17 +32,17 @@ def default_settings():
         "cooldown_seconds": 60,
         "qr": default_qr_map(),
         "prices": {
-            # будівлі — три етапи, кожен дорожчий і потребує нових ресурсів
-            "castle": {"wood": 5},
-            "forge": {"wood": 6, "iron": 5},
-            "magic": {"wood": 5, "iron": 5, "gold": 6},
+            # будівлі — три етапи; ціни підібрані під темп збору (див. docs/balance-report.html)
+            "castle": {"wood": 10},
+            "forge": {"wood": 10, "iron": 8},
+            "magic": {"wood": 8, "iron": 8, "gold": 8},
             # бойові предмети
-            "shield": {"wood": 2, "iron": 3},
-            "magic_shield": {"wood": 2, "iron": 2, "gold": 3},
-            "sword": {"wood": 3, "iron": 2},
-            "magic_sword": {"wood": 2, "iron": 3, "gold": 3},
-            "elixir": {"gold": 4},
-            "flash": {"wood": 2, "iron": 2, "gold": 2},
+            "shield": {"wood": 5, "iron": 6},
+            "magic_shield": {"wood": 5, "iron": 5, "gold": 6},
+            "sword": {"wood": 8, "iron": 5},
+            "magic_sword": {"wood": 6, "iron": 6, "gold": 6},
+            "elixir": {"gold": 5},
+            "flash": {"wood": 5, "iron": 5, "gold": 5},
         },
         "requirements": {
             "castle": [],
