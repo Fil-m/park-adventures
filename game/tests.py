@@ -157,3 +157,34 @@ class ApiFlowTests(TestCase):
         r = c.get("/api/owner/overview/")
         self.assertEqual(r.status_code, 200)
         self.assertGreaterEqual(len(r.json()["groups"]), 1)
+
+
+class EmailAuthTests(TestCase):
+    def test_register_me_login(self):
+        c = self.client
+        r = c.post("/api/auth/register/", {"email": "new@test.local", "password": "StrongPass123"},
+                   content_type="application/json")
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(r.json()["role"], "player")
+        r = c.get("/api/me/")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["email"], "new@test.local")
+        # дубль email
+        c2 = self.client.__class__()
+        r = c2.post("/api/auth/register/", {"email": "new@test.local", "password": "StrongPass123"},
+                    content_type="application/json")
+        self.assertEqual(r.status_code, 400)
+        # вихід і повторний вхід
+        c2.post("/api/auth/logout/") if False else None
+        c2 = self.client.__class__()
+        r = c2.post("/api/auth/login/", {"email": "new@test.local", "password": "wrong"}, content_type="application/json")
+        self.assertEqual(r.status_code, 400)
+        r = c2.post("/api/auth/login/", {"email": "new@test.local", "password": "StrongPass123"}, content_type="application/json")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(c2.get("/api/me/").json()["email"], "new@test.local")
+
+    def test_owner_email_gets_owner_role(self):
+        r = self.client.post("/api/auth/register/", {"email": "moskalenko.t.o@gmail.com", "password": "StrongPass123"},
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(r.json()["role"], "owner")

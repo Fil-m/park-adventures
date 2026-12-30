@@ -27,7 +27,8 @@
 
   const app = createApp({
     data() {
-      return { loading: true, me: null, providers: {}, view: null };
+      return { loading: true, me: null, providers: {}, view: null,
+               email: '', password: '', authError: '', authBusy: false };
     },
     computed: {
       notConfigured() {
@@ -36,6 +37,28 @@
       },
     },
     methods: {
+      async emailAuth(isRegister) {
+        this.authError = '';
+        if (!this.email || !this.password) { this.authError = 'Введи email і пароль'; return; }
+        this.authBusy = true;
+        try {
+          const url = isRegister ? '/api/auth/register/' : '/api/auth/login/';
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
+            body: JSON.stringify({ email: this.email, password: this.password }),
+          });
+          let data = {};
+          try { data = await res.json(); } catch (e) {}
+          if (!res.ok) { this.authError = data.error || data.detail || ('Помилка ' + res.status); return; }
+          this.password = '';
+          await this.loadMe();
+        } catch (e) {
+          this.authError = 'Помилка мережі. Спробуй ще раз.';
+        } finally {
+          this.authBusy = false;
+        }
+      },
       roleLabel(role) {
         return { owner: 'Власник', moderator: 'Модератор', player: 'Гравець' }[role] || role;
       },

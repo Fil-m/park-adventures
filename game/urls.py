@@ -4,6 +4,8 @@ from . import views
 urlpatterns = [
     path("", views.IndexView.as_view(), name="index"),
     path("api/auth/providers/", views.ProvidersView.as_view()),
+    path("api/auth/register/", views.EmailRegisterView.as_view()),
+    path("api/auth/login/", views.EmailLoginView.as_view()),
     path("api/me/", views.MeView.as_view()),
     path("api/users/", views.UsersSearchView.as_view()),
 

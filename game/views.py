@@ -1,5 +1,11 @@
 """API гри «Паркові пригоди»: роли/групи/налаштування/гра/QR."""
+import secrets as _secrets
+
+from django.contrib.auth import authenticate, login as auth_login
 from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import validate_email
 from django.db.models import Q
 from django.middleware.csrf import get_token
 from django.views.generic import TemplateView
@@ -117,6 +123,56 @@ class ProvidersView(APIView):
             app = (providers.get(key) or {}).get("APP") or {}
             out[key] = {"configured": bool(app.get("client_id") and app.get("secret")), "url": url}
         return Response(out)
+
+
+class EmailRegisterView(APIView):
+    """Звичайна реєстрація: email + пароль."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        email = (request.data.get("email") or "").strip().lower()
+        password = request.data.get("password") or ""
+        if not email or not password:
+            return server_error("Вкажи email і пароль")
+        try:
+            validate_email(email)
+        except DjangoValidationError:
+            return server_error("Некоректний email")
+        if User.objects.filter(email__iexact=email).exists():
+            return server_error("Цей email вже зареєстрований — спробуй увійти")
+        base = email[:140]
+        username = base
+        while User.objects.filter(username=username).exists():
+            username = base[:120] + "_" + _secrets.token_hex(3)
+        user = User(username=username, email=email)
+        try:
+            validate_password(password, user=user)
+        except DjangoValidationError as e:
+            return server_error(" ".join(e.messages))
+        user.set_password(password)
+        user.save()
+        auth_login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+        return Response(user_brief(user), status=status.HTTP_201_CREATED)
+
+
+class EmailLoginView(APIView):
+    """Вхід по email + паролю."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        email = (request.data.get("email") or "").strip().lower()
+        password = request.data.get("password") or ""
+        user = (User.objects.filter(email__iexact=email).first()
+                or User.objects.filter(username__iexact=email).first())
+        if not user:
+            return server_error("Невірний email або пароль")
+        u = authenticate(request, username=user.username, password=password)
+        if u is None:
+            return server_error("Невірний email або пароль")
+        auth_login(request, u)
+        return Response(user_brief(u))
 
 
 class MeView(APIView):

@@ -40,7 +40,18 @@
           Ще не налаштовано: {{ notConfigured.join(', ') }}.
           Додай ключі у <code>.env</code> (див. README) — і кнопка запрацює.
         </div>
-        <div class="text-secondary small mt-3">Немає акаунта? Обери будь-який спосіб — він створиться автоматично.</div>
+
+        <div class="text-secondary small mt-4 mb-2">— або через email —</div>
+        <form class="text-start" @submit.prevent="emailAuth(false)">
+          <input type="email" class="form-control mb-2" v-model.trim="email" placeholder="email" autocomplete="email">
+          <input type="password" class="form-control mb-2" v-model="password" placeholder="пароль" autocomplete="current-password">
+          <div v-if="authError" class="alert alert-danger py-2 small mb-2">{{ authError }}</div>
+          <div class="d-grid gap-2">
+            <button type="submit" class="btn btn-outline-light" :disabled="authBusy">Увійти</button>
+            <button type="button" class="btn btn-outline-secondary" :disabled="authBusy" @click="emailAuth(true)">Зареєструватися</button>
+          </div>
+        </form>
+        <div class="text-secondary small mt-3">Реєстрація через email створює акаунт одразу. Пароль — мінімум 8 символів.</div>
       </div>
     </div>
   </div>
