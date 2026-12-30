@@ -14,6 +14,22 @@ class SettingsError(ValueError):
     pass
 
 
+ACTION_NAMES = {
+    "castle": "замок", "forge": "кузня", "magic": "магія",
+    "shield": "щит", "sword": "меч", "magic_shield": "магічний щит",
+    "magic_sword": "магічний меч", "elixir": "еліксир", "flash": "спалах",
+}
+RESOURCE_NAMES = {"wood": "дерево", "iron": "залізо", "gold": "золото"}
+
+
+def _an(name):
+    return ACTION_NAMES.get(name, name)
+
+
+def _rn(name):
+    return RESOURCE_NAMES.get(name, name)
+
+
 def _int(value, lo, hi, name):
     try:
         v = int(value)
@@ -138,7 +154,7 @@ def process_action(state, settings, action, battle_mode=False):
     state.log = ""
 
     if action not in list(BUILDINGS) + list(ITEMS):
-        _add_log(state, "Unknown action.")
+        _add_log(state, "Невідома дія.")
         state.save()
         return state
 
@@ -147,24 +163,25 @@ def process_action(state, settings, action, battle_mode=False):
 
     # ---- не бойові дії: будівлі та крафт предметів
     if getattr(state, action) > 0 and action in BUILDINGS:
-        _add_log(state, f"You can't buy more than one {action}.")
+        _add_log(state, f"Можна мати лише один: {_an(action)}.")
         state.save()
         return state
     for need in reqs.get(action, []):
         if getattr(state, need) <= 0:
-            _add_log(state, f"You need {need} to buy {action}.")
+            _add_log(state, f"Спершу збудуй: {_an(need)} (щоб отримати {_an(action)}).")
             state.save()
             return state
     cost = prices.get(action, {})
     for res, amount in cost.items():
         if getattr(state, res) < amount:
-            _add_log(state, f"You need more {res} to buy {action}.")
+            _add_log(state, f"Не вистачає: {_rn(res)} (треба на {_an(action)}).")
             state.save()
             return state
     for res, amount in cost.items():
         setattr(state, res, getattr(state, res) - amount)
     setattr(state, action, getattr(state, action) + 1)
-    _add_log(state, f"You: buy the {action}!")
+    _add_log(state, f"Куплено: {_an(action)}!")
+    
     state.save()
     return state
 
@@ -175,23 +192,23 @@ def _battle(state, settings, action):
 
     if action == "flash":
         if state.flash <= 0:
-            _add_log(state, "You don't have flash.")
+            _add_log(state, "Немає спалахів у запасі.")
         else:
             state.dragon_life = max(0, state.dragon_life - b["flash_damage"])
             state.life = max(0, state.life - b["flash_self_damage"])
             state.flash -= 1
-            _add_log(state, "You: take flash damage!")
+            _add_log(state, "Спалах по дракону!")
     elif action == "elixir":
         if state.elixir <= 0:
-            _add_log(state, "You don't have elixir.")
+            _add_log(state, "Немає еліксиру в запасі.")
         else:
             state.life = max(0, b["elixir_heal"] - b["elixir_self_damage"])
             state.elixir -= 1
-            _add_log(state, "You: take elixir!")
+            _add_log(state, "Випив еліксир.")
     elif action in ("sword", "magic_sword"):
         have = getattr(state, action)
         if have <= 0:
-            _add_log(state, f"You don't have {action}.")
+            _add_log(state, f"Немає в запасі: {_an(action)}.")
         else:
             dmg = b["magic_sword_damage"] if action == "magic_sword" else b["sword_damage"]
             state.dragon_life = max(0, state.dragon_life - dmg)
@@ -202,24 +219,24 @@ def _battle(state, settings, action):
             else:
                 state.life = max(0, state.life - b["no_shield_damage"])
             state.sword_clicks += 1
-            _add_log(state, f"You: hit dragon with {action} (-{dmg}).")
+            _add_log(state, f"Удар по дракону: {_an(action)} (−{dmg}).")
             if state.sword_clicks >= b["sword_clicks_limit"]:
                 setattr(state, action, have - 1)
                 state.sword_clicks = 0
-                _add_log(state, f"You: lose {action}!")
+                _add_log(state, f"Зламався предмет: {_an(action)}!")
                 if state.magic_shield > 0:
                     state.magic_shield -= 1
-                    _add_log(state, "You: lose magic shield!")
+                    _add_log(state, "Магічний щит зламався!")
                 elif state.shield > 0:
                     state.shield -= 1
-                    _add_log(state, "You: lose shield!")
+                    _add_log(state, "Щит зламався!")
     else:
-        _add_log(state, "You can use only items in battle.")
+        _add_log(state, "У бою можна використовувати лише предмети.")
 
     if state.dragon_life <= 0:
-        reset_state(state, settings, "You: win!")
+        reset_state(state, settings, "Перемога! Дракона переможено! 🎉")
     elif state.life <= 0:
-        reset_state(state, settings, "You: lose!")
+        reset_state(state, settings, "Поразка… Спробуй ще!")
     state.save()
     return state
 
@@ -232,7 +249,7 @@ def process_qr(group, membership, code):
     state = get_state(membership)
     state.log = ""
     if code not in lookup:
-        _add_log(state, "Invalid QR code or unmapped resource.")
+        _add_log(state, "Невідомий QR-код.")
         state.save()
         return state, 400
     resource, amount = lookup[code]
@@ -243,7 +260,7 @@ def process_qr(group, membership, code):
         elapsed = (now - row.last_at).total_seconds()
         if elapsed < cd:
             remaining = cd - elapsed
-            _add_log(state, f"You: Cannot collect {resource} yet. Try again in {remaining:.0f} seconds.")
+            _add_log(state, f"Ще не можна збирати: {_rn(resource)}. Спробуй через {remaining:.0f} с.")
             state.save()
             return state, 429
     if row:
@@ -252,6 +269,6 @@ def process_qr(group, membership, code):
     else:
         ScanCooldown.objects.create(group=group, code=code, last_at=now)
     setattr(state, resource, getattr(state, resource) + amount)
-    _add_log(state, f"You: find {amount} {resource}!")
+    _add_log(state, f"Знайдено: +{amount} {_rn(resource)}!")
     state.save()
     return state, 200

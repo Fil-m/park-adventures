@@ -28,3 +28,20 @@ body { background: #0f1115; }
 
 .board-table { font-size: .875rem; }
 .text-me { color: #7cc4ff; font-weight: 600; }
+
+/* Режим гри в окремому вікні: сторінка без бічних відступів */
+.pa-play-main { padding: 0; margin: 0; }
+body { overflow-x: hidden; }
+
+/* Мобільні правки для решти інтерфейсу */
+@media (max-width: 575.98px) {
+  .app-header .fs-3 { font-size: 1.15rem !important; }
+  .btn { min-height: 44px; }
+  .btn-sm { min-height: 38px; }
+  .form-control { min-height: 44px; font-size: 16px; }
+  .form-control-sm { min-height: 40px; font-size: 16px; }
+  .table-sm td, .table-sm th { white-space: nowrap; }
+  .container { padding-left: 12px; padding-right: 12px; }
+  .login-wrap { padding: 14px; }
+  .login-card .btn-lg { font-size: 1rem; padding: .65rem 1rem; }
+}

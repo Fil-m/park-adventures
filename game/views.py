@@ -368,7 +368,7 @@ class ModeratorGroupResetView(ModeratorAccess):
             ms = ms.filter(user_id=user_id)
         for m in ms:
             st = engine.get_state(m)
-            engine.reset_state(st, g.settings, "You: new game!")
+            engine.reset_state(st, g.settings, "Нова гра!")
             st.save()
         if not user_id:
             g.cooldowns.all().delete()
@@ -382,7 +382,7 @@ class ModeratorNewRoundView(ModeratorAccess):
         g = moderator_group_or_404(request.user, group_id)
         for m in g.memberships.select_related("state"):
             st = engine.get_state(m)
-            engine.reset_state(st, g.settings, "You: new game!")
+            engine.reset_state(st, g.settings, "Нова гра!")
             st.save()
         g.cooldowns.all().delete()
         return Response(group_detail(g))

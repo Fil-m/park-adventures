@@ -64,7 +64,7 @@ class EngineTests(TestCase):
         self.state.save()
         engine.process_action(self.state, self.group.settings, "sword", battle_mode=True)
         self.assertEqual(self.state.dragon_life, 100)  # раунд виграно і скинуто
-        self.assertIn("win", self.state.log)
+        self.assertIn("Перемога", self.state.log)
 
     def test_custom_battle_settings(self):
         s = default_settings()

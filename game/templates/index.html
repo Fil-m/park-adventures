@@ -61,7 +61,7 @@
 
   <!-- ЗАЛОГІНЕНО -->
   <template v-else>
-    <header class="app-header">
+    <header class="app-header" v-if="!playMode">
       <div class="container d-flex flex-wrap align-items-center gap-2 py-2">
         <span class="fw-bold fs-3">🐉 Паркові пригоди</span>
         <span class="badge bg-secondary">{{ roleLabel(me.role) }}</span>
@@ -81,17 +81,17 @@
       </div>
     </header>
 
-    <div class="container pt-2" v-if="joinInfo || joinError">
+    <div class="container pt-2" v-if="!playMode && (joinInfo || joinError)">
       <div class="alert d-flex align-items-center" :class="joinError ? 'alert-danger' : 'alert-success'">
         <span class="me-auto">{{ joinError || joinInfo }}</span>
         <button class="btn-close" @click="joinInfo = ''; joinError = ''"></button>
       </div>
     </div>
 
-    <main class="container py-3">
+    <main :class="playMode ? 'pa-play-main' : 'container py-3'">
       <owner-panel v-if="view === 'owner'" :me="me" @reload="loadMe"></owner-panel>
       <moderator-panel v-else-if="view === 'moderator'" :me="me"></moderator-panel>
-      <player-home v-else-if="view === 'player'" :me="me" @changed="loadMe"></player-home>
+      <player-home v-else-if="view === 'player'" :me="me" :initial-group-id="playGroupId" :play-mode="playMode" @changed="loadMe"></player-home>
     </main>
   </template>
 </div>

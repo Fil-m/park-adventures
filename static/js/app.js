@@ -31,7 +31,8 @@
       try { pendingJoin = localStorage.getItem('pendingJoin') || ''; } catch (e) {}
       return { loading: true, me: null, providers: {}, view: null,
                email: '', password: '', authError: '', authBusy: false,
-               pendingJoin: pendingJoin, joinInfo: '', joinError: '' };
+               pendingJoin: pendingJoin, joinInfo: '', joinError: '',
+               playGroupId: null, playMode: false };
     },
     computed: {
       notConfigured() {
@@ -108,6 +109,7 @@
             if (!this.view || !allowed.includes(this.view)) {
               this.view = allowed[0];
             }
+            if (this.playMode) this.view = 'player';
           } else {
             this.me = null;
           }
@@ -134,6 +136,17 @@
           this.pendingJoin = code.trim().toUpperCase();
           localStorage.setItem('pendingJoin', this.pendingJoin);
           params.delete('join');
+          const qs = params.toString();
+          history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : ''));
+        }
+      } catch (e) { console.error(e); }
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const play = params.get('play');
+        if (play && /^\d+$/.test(play)) {
+          this.playGroupId = Number(play);
+          this.playMode = true;
+          params.delete('play');
           const qs = params.toString();
           history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : ''));
         }
